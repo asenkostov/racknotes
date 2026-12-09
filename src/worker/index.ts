@@ -68,6 +68,16 @@ app.get('/me', async c => {
 
 // Everything below requires a known user.
 app.use('*', async (c, next) => {
+  // Sign-in landing: the app sends the browser here when the Access session has expired.
+  // /api is never served from the service worker cache, so the request reaches Cloudflare
+  // Access, which shows its login page and comes back here; then we return to the app.
+  if (c.req.path === '/api/login' && c.req.method === 'GET') {
+    const who = await identify(c);
+    if (!who) return c.text('Нужен е вход през Cloudflare Access.', 401);
+    const to = c.req.query('to') ?? '';
+    // Only a route inside the app (#/...), never another site.
+    return c.redirect(/^#\/[\w\-/?=&.%]*$/.test(to) ? '/' + to : '/', 302);
+  }
   const who = await identify(c);
   if (!who) return c.json({ error: 'Нужен е вход.' }, 401);
   c.set('user', who.email);

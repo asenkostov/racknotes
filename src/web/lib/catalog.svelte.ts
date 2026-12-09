@@ -43,9 +43,11 @@ export async function cacheImages(devices: Device[], onProgress?: (done: number,
   let failed = 0;
   for (const [i, p] of paths.entries()) {
     try {
-      // Goes through the service worker, which keeps the response in its image cache.
-      const r = await fetch(imgUrl(p), { mode: 'cors' });
-      if (r.ok) ok++;
+      // Same request as an <img> makes (no-cors), so it shares the service worker's image cache.
+      // With mode 'cors' an image already shown in a rack — cached as an opaque response —
+      // was refused by the browser and counted as a failure although it was there.
+      const r = await fetch(imgUrl(p), { mode: 'no-cors' });
+      if (r.ok || r.type === 'opaque') ok++;
       else failed++;
     } catch {
       failed++;

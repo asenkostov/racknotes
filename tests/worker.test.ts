@@ -30,3 +30,19 @@ describe('photo blobs', () => {
     expect(res.headers.get('Cache-Control')).toBe('no-store');
   });
 });
+
+describe('sign-in landing', () => {
+  const login = (to: string) => app.request('/api/login?to=' + encodeURIComponent(to), { redirect: 'manual' }, { DEV_USER: 'a@x' });
+  it('returns to the screen the app was on', async () => {
+    const res = await login('#/s/abc');
+    expect(res.status).toBe(302);
+    expect(res.headers.get('Location')).toBe('/#/s/abc');
+  });
+  it('never redirects to another site', async () => {
+    for (const bad of ['//evil.example', 'https://evil.example', '#/../\\evil', '/\\evil']) expect((await login(bad)).headers.get('Location')).toBe('/');
+  });
+  it('needs a user', async () => {
+    const res = await app.request('/api/login', {}, { ACCESS_TEAM: 'https://t.cloudflareaccess.com', ACCESS_AUD: 'aud' });
+    expect(res.status).toBe(401);
+  });
+});

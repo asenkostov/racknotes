@@ -27,7 +27,9 @@
   );
 
   function act() {
-    if (sync.state === 'auth') location.reload();
+    // Not location.reload(): the installed app would be served from its own cache and never
+    // reach the Access login. /api/login goes to the network, through Access, and back.
+    if (sync.state === 'auth') location.href = '/api/login?to=' + encodeURIComponent(location.hash || '#/');
     else if (sync.conflicts || sync.state === 'error') location.hash = '/settings';
     else syncNow();
   }
