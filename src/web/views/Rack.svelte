@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Device, Face } from '../../core/model.ts';
-  import { now } from '../../core/model.ts';
+  import { meta, now } from '../../core/model.ts';
   import { nearestFit, placementError, uLabel, usedUnits } from '../../core/rack.ts';
   import { db, deleteRack, save, saveMany } from '../lib/db.ts';
   import { live } from '../lib/live.svelte.ts';
@@ -11,6 +11,9 @@
   import Photos from '../lib/Photos.svelte';
   import RackElevation from '../lib/RackElevation.svelte';
   import { roleColors } from '../../core/roles.ts';
+  import { KINDS, roleFor, type Kind } from '../../core/kinds.ts';
+  import { ref } from '../../core/catalog.ts';
+  import { loadCatalog } from '../lib/catalog.svelte.ts';
   import { STATE_LABELS, STATE_SYMBOLS, nextPending, summary, verifyState } from '../../core/verify.ts';
 
   let { id }: { id: string } = $props();
@@ -20,13 +23,14 @@
     async rid => {
       const rack = await db.racks.get(rid);
       if (!rack) return null;
-      const [room, devices, rooms, survey] = await Promise.all([
+      const [room, devices, rooms, survey, all] = await Promise.all([
         db.rooms.get(rack.roomId),
         db.devices.where('rackId').equals(rid).toArray(),
         db.rooms.where('surveyId').equals(rack.surveyId).sortBy('name'),
-        db.surveys.get(rack.surveyId)
+        db.surveys.get(rack.surveyId),
+        db.devices.where('surveyId').equals(rack.surveyId).toArray()
       ]);
-      return { rack, room, devices, rooms, survey };
+      return { rack, room, devices, rooms, survey, all };
     }
   );
 
@@ -118,6 +122,79 @@
   const legend = $derived(
     [...new Map(devices.filter(d => !d.parentId && d.position > 0).map(d => [d.role || '—', roleColors(d.role, d.roleColor).bg])).entries()].sort((a, b) => a[0].localeCompare(b[0], 'bg'))
   );
+
+  // --- tapped an empty U: what goes there ---
+  let add = $state<{ face: Face; top: number; bottom: number; at: number } | null>(null);
+  let addOpen = $state(false);
+  function openAdd(f: Face, top: number, bottom: number, at: number) {
+    add = { face: f, top, bottom, at };
+    addOpen = true;
+  }
+  const usedRoles = $derived([...new Set((data.value?.all ?? []).map(d => d.role).filter(Boolean))]);
+  /** The device added last in this survey (not inside another): "same as the previous one". */
+  const previous = $derived(
+    (data.value?.all ?? []).filter(d => !d.parentId && (d.manufacturer || d.model)).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
+  );
+  const formUrl = (extra: string) => (add ? `/d/new?rack=${rack!.id}&top=${add.at}&bottom=${add.bottom}&face=${add.face}${extra}` : '');
+  /** Passive kinds and "same as previous" of 1U go straight in; the rest opens the form, pre-filled. */
+  async function place(fields: Partial<Device>, uHeight: number, label: string) {
+    if (!add || !rack) return;
+    const d: Device = {
+      ...meta(),
+      surveyId: rack.surveyId,
+      rackId: rack.id,
+      name: '',
+      manufacturer: '',
+      model: '',
+      role: '',
+      uHeight,
+      position: add.at,
+      face: add.face,
+      fullDepth: false,
+      serial: '',
+      assetTag: '',
+      mgmtIp: '',
+      status: 'check',
+      notes: '',
+      ...fields
+    };
+    // Taller things: the nearest position that covers the tapped U, as when moving.
+    const pos = nearestFit(rack.uHeight, placedDevs, d, add.top, add.bottom, add.at);
+    if (pos === null) return toast(`Не се побира тук: ${uHeight}U.`);
+    d.position = pos;
+    const err = placementError(rack.uHeight, placedDevs, d);
+    if (err) return toast(err);
+    // Fields copied from a live record are reactive proxies: IndexedDB needs plain data.
+    await save('devices', $state.snapshot(d) as Device);
+    addOpen = false;
+    toast(`Добавено в ${uLabel(d.position + d.uHeight - 1, d.position)}: ${label}.`);
+  }
+  async function pickKind(k: Kind) {
+    if (!add) return;
+    const role = roleFor(k, usedRoles);
+    if (!k.generic) {
+      addOpen = false;
+      return go(formUrl(`&role=${encodeURIComponent(role)}`));
+    }
+    const cat = await loadCatalog();
+    const t = cat?.get(k.generic);
+    await place(
+      t ? { manufacturer: t.manufacturer, model: t.model, catalog: ref(t), fullDepth: t.fullDepth, role, status: k.key === 'patch' ? 'check' : 'confirmed' } : { role, status: 'check' },
+      t ? Math.max(1, Math.ceil(t.uHeight)) : 1,
+      k.label.toLowerCase()
+    );
+  }
+  async function samePrevious() {
+    const p = previous;
+    if (!p || !add) return;
+    // Passive things (no hostname/serial to write down) go straight in; anything else opens the form.
+    if (KINDS.some(k => k.generic && roleFor(k, usedRoles) === p.role) && !p.name) {
+      const { manufacturer, model, role, catalog, fullDepth, roleColor, uHeight } = p;
+      return place({ manufacturer, model, role, fullDepth, status: p.status, ...(catalog ? { catalog } : {}), ...(roleColor ? { roleColor } : {}) }, uHeight, `${manufacturer} ${model}`.trim());
+    }
+    addOpen = false;
+    go(formUrl(`&like=${p.id}`));
+  }
 
   let editOpen = $state(false);
   let photosOpen = $state(false);
@@ -212,10 +289,10 @@
 
     <div style="display: flex; gap: 28px; flex-wrap: wrap; align-items: flex-start">
       {#if wide}
-        <RackElevation {rack} {devices} face="front" uPx={17} {childCount} {images} {verifying} label="Лице" moving={movingId} onpick={moveMode ? pickDev : undefined} ontarget={target} />
-        <RackElevation {rack} {devices} face="rear" uPx={17} {childCount} {images} {verifying} label="Гръб" moving={movingId} onpick={moveMode ? pickDev : undefined} ontarget={target} />
+        <RackElevation {rack} {devices} face="front" uPx={17} {childCount} {images} {verifying} label="Лице" moving={movingId} onpick={moveMode ? pickDev : undefined} ontarget={target} onadd={openAdd} />
+        <RackElevation {rack} {devices} face="rear" uPx={17} {childCount} {images} {verifying} label="Гръб" moving={movingId} onpick={moveMode ? pickDev : undefined} ontarget={target} onadd={openAdd} />
       {:else}
-        <RackElevation {rack} {devices} {face} uPx={20} {childCount} {images} {verifying} moving={movingId} onpick={moveMode ? pickDev : undefined} ontarget={target} />
+        <RackElevation {rack} {devices} {face} uPx={20} {childCount} {images} {verifying} moving={movingId} onpick={moveMode ? pickDev : undefined} ontarget={target} onadd={openAdd} />
       {/if}
     </div>
 
@@ -245,6 +322,24 @@
     <Photos surveyId={rack.surveyId} ownerKind="rack" ownerId={rack.id} />
   </Sheet>
 
+  <Sheet bind:open={addOpen} title={add ? `Какво има в U${add.at}?` : ''}>
+    <div class="stack">
+      {#if previous}
+        <button type="button" class="btn block same" onclick={samePrevious}>
+          <span>Като предишното</span>
+          <span class="muted">{previous.manufacturer} {previous.model}{previous.role ? ' · ' + previous.role : ''} · {previous.uHeight}U</span>
+        </button>
+      {/if}
+      <div class="kinds">
+        {#each KINDS as k (k.key)}
+          <button type="button" class="kind" class:passive={!!k.generic} style="--c: {roleColors(roleFor(k, usedRoles)).bg}" onclick={() => pickKind(k)}>{k.label}</button>
+        {/each}
+        <button type="button" class="kind other" onclick={() => { addOpen = false; go(formUrl('')); }}>Друго…</button>
+      </div>
+      <p class="muted" style="margin: 0; font-size: 13px">Пач панел, органайзер, заглушка и рафт се слагат веднага (1U, общ модел) — отвори ги после, ако са други.</p>
+    </div>
+  </Sheet>
+
   <Sheet bind:open={editOpen} title="Шкаф">
     <form class="stack" onsubmit={saveRack}>
       <div class="grid2">
@@ -263,6 +358,13 @@
 {/if}
 
 <style>
+  .kinds { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+  .kind { min-height: 52px; padding: 8px 10px 8px 16px; border-radius: 12px; border: 1px solid var(--line-2); background: var(--card, #fff); font: inherit; font-weight: 600; text-align: left; position: relative; cursor: pointer; color: inherit; }
+  .kind::before { content: ''; position: absolute; left: 0; top: 8px; bottom: 8px; width: 5px; border-radius: 0 4px 4px 0; background: var(--c); }
+  .kind.passive { font-weight: 500; }
+  .kind.other::before { display: none; }
+  .same { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; }
+  .same .muted { font-size: 13px; font-weight: 400; }
   /* Under the thumb, and never over the rack the person is about to tap. */
   .movebar { gap: 8px; position: fixed; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); z-index: 20; border: 2px solid #f08a4b; max-width: 640px; margin: 0 auto; box-shadow: 0 6px 24px rgb(0 0 0 / 0.18); }
   .movepad { height: 150px; }

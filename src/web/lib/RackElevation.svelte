@@ -21,7 +21,8 @@
     verifying = false,
     moving = null,
     onpick,
-    ontarget
+    ontarget,
+    onadd
   }: {
     rack: Rack;
     devices: Device[];
@@ -37,6 +38,8 @@
     onpick?: (d: Device) => void;
     /** Move mode, device picked: tapping free space moves it there. */
     ontarget?: (face: Face, top: number, bottom: number, at: number) => void;
+    /** Tapping free space: choose what goes there (otherwise the device form opens). */
+    onadd?: (face: Face, top: number, bottom: number, at: number) => void;
   } = $props();
   /** Trays and shelves: up to this many devices inside are drawn side by side. */
   const MAX_CELLS = 4;
@@ -93,7 +96,8 @@
             onclick={e => {
               // The new device starts at the U that was tapped, not at the top of the gap.
               e.preventDefault();
-              const at = tappedU(s.top, s.bottom, e.clientY - e.currentTarget.getBoundingClientRect().top, uPx);
+              const at = e.detail === 0 ? s.top : tappedU(s.top, s.bottom, e.clientY - e.currentTarget.getBoundingClientRect().top, uPx);
+              if (onadd) return onadd(face, s.top, s.bottom, at);
               go(`/d/new?rack=${rack.id}&top=${e.detail === 0 ? s.top : at}&bottom=${s.bottom}&face=${face}`);
             }}
             aria-label={`Добави устройство в ${uLabel(s.top, s.bottom)}`}

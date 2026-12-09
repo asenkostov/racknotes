@@ -69,6 +69,15 @@
       status: 'check',
       notes: ''
     };
+    // From the quick pick on an empty U: a role, or "same as the previous device".
+    const role = params.get('role');
+    if (role) form.role = role;
+    const like = c.all.find(d => d.id === params.get('like'));
+    if (like && !parent) {
+      Object.assign(form, { manufacturer: like.manufacturer, model: like.model, role: like.role, uHeight: like.uHeight, fullDepth: like.fullDepth });
+      if (like.catalog) form.catalog = { ...like.catalog };
+      if (like.roleColor) form.roleColor = like.roleColor;
+    }
   });
 
   // Local catalog (until the NetBox catalog arrives in milestone 3): values used before.
