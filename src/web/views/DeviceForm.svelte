@@ -2,7 +2,7 @@
   import { onDestroy, untrack } from 'svelte';
   import type { Device, Face, VerifyStatus } from '../../core/model.ts';
   import { meta, now } from '../../core/model.ts';
-  import { norm, ref, type CatalogType } from '../../core/catalog.ts';
+  import { namesDiffer, norm, ref, type CatalogType } from '../../core/catalog.ts';
   import { catalog, imgUrl, loadCatalog } from '../lib/catalog.svelte.ts';
   import { STATE_LABELS, STATE_SYMBOLS, diff, nextPending, verifyState } from '../../core/verify.ts';
   import { fittingPositions, placementError, uLabel } from '../../core/rack.ts';
@@ -86,6 +86,8 @@
   const linked = $derived(form?.catalog ? catalog.cat?.get(form.catalog.slug) : undefined);
   // "Did you mean …?" for a device the catalog does not recognise as typed. One tap applies it.
   const fix = $derived(form && !form.catalog && catalog.cat ? catalog.cat.suggestFix(form.manufacturer, form.model) : undefined);
+  /** Linked, but written differently from the catalog: offer the catalog spelling. */
+  const respell = $derived(form && linked && namesDiffer(form.manufacturer, form.model, linked) ? linked : undefined);
   const makerFix = $derived(form && !form.catalog && !fix && catalog.cat ? catalog.cat.suggestMaker(form.manufacturer) : undefined);
 
   function pick(t: CatalogType) {
@@ -361,6 +363,12 @@
           <div class="didyou">
             <span>Производител <b>{makerFix}</b>?</span>
             <button type="button" class="btn small" onclick={() => (form!.manufacturer = makerFix!)}>Да</button>
+          </div>
+        {/if}
+        {#if respell}
+          <div class="didyou">
+            <span>Изпиши като в каталога: <b>{respell.manufacturer} {respell.model}</b>?</span>
+            <button type="button" class="btn small" onclick={() => { form!.manufacturer = respell!.manufacturer; form!.model = respell!.model; }}>Да</button>
           </div>
         {/if}
         {#if form.catalog}

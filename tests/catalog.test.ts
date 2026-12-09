@@ -54,3 +54,13 @@ describe('did you mean', () => {
     expect(cat.suggestFix('Cisco', '')).toBeUndefined();
   });
 });
+
+describe('namesDiffer', async () => {
+  const { namesDiffer } = await import('../src/core/catalog.ts');
+  const t = { manufacturer: 'Fujitsu', model: 'PRIMERGY RX2530 M6', part: 'RX2530M6', slug: 'x', uHeight: 1, fullDepth: true };
+  it('flags a misspelt manufacturer on a linked device', () => expect(namesDiffer('Fudjisu', 'PRIMERGY RX2530 M6', t)).toBe(true));
+  it('accepts the catalog spelling, other case/spacing, or the part number', () => {
+    expect(namesDiffer('fujitsu', 'Primergy rx2530-m6', t)).toBe(false);
+    expect(namesDiffer('Fujitsu', 'RX2530M6', t)).toBe(false);
+  });
+});

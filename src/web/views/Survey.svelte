@@ -13,7 +13,7 @@
   import Photos from '../lib/Photos.svelte';
   import { downloadBlob, exportSurvey } from '../lib/backup.ts';
   import { autoLink, cacheImages, catalog, loadCatalog } from '../lib/catalog.svelte.ts';
-  import { ref, type CatalogType } from '../../core/catalog.ts';
+  import { namesDiffer, ref, type CatalogType } from '../../core/catalog.ts';
   import type { Device } from '../../core/model.ts';
   import { baseline, diffCsv, summary } from '../../core/verify.ts';
   import { ui } from '../lib/ui.svelte.ts';
@@ -154,20 +154,27 @@
     devices: Device[];
     type?: CatalogType;
     maker?: string;
-    reason?: 'maker' | 'other-maker' | 'spelling';
+    reason?: 'maker' | 'other-maker' | 'spelling' | 'linked';
   }
   const tidy = $derived.by(() => {
     const cat = catalog.cat;
     if (!cat || !data.value) return [] as Tidy[];
     const groups = new Map<string, Tidy>();
     for (const d of data.value.devices) {
-      if (d.catalog) continue;
-      const key = d.manufacturer.trim() + '\u0000' + d.model.trim();
+      let linked: CatalogType | undefined;
+      if (d.catalog) {
+        // Linked, but written differently from the catalog (e.g. "Fudjisu" linked to Fujitsu).
+        linked = cat.get(d.catalog.slug);
+        if (!linked || !namesDiffer(d.manufacturer, d.model, linked)) continue;
+      }
+      const key = d.manufacturer.trim() + '\u0000' + d.model.trim() + '\u0000' + (linked?.slug ?? '');
+      if (linked && !groups.has(key)) groups.set(key, { key, manufacturer: d.manufacturer.trim(), model: d.model.trim(), devices: [], type: linked, reason: 'linked' });
       if (!groups.has(key)) groups.set(key, { key, manufacturer: d.manufacturer.trim(), model: d.model.trim(), devices: [] });
       groups.get(key)!.devices.push(d);
     }
     const out: Tidy[] = [];
     for (const g of groups.values()) {
+      if (g.reason === 'linked') { out.push(g); continue; }
       const f = cat.suggestFix(g.manufacturer, g.model);
       if (f) out.push({ ...g, type: f.type, reason: f.reason });
       else {
@@ -179,7 +186,7 @@
   });
   const tidyCount = $derived(tidy.reduce((n, g) => n + g.devices.length, 0));
   let tidyOpen = $state(false);
-  const reasonLabel = { maker: 'производителят е изписан различно', 'other-maker': 'моделът е при друг производител', spelling: 'моделът е изписан почти така' };
+  const reasonLabel = { maker: 'производителят е изписан различно', 'other-maker': 'моделът е при друг производител', spelling: 'моделът е изписан почти така', linked: 'свързано, но изписано различно от каталога' };
   async function acceptTidy(g: Tidy) {
     // Names and the catalog link only: the height stays as measured on site.
     const rows = $state.snapshot(g.devices).map(d =>
@@ -380,7 +387,7 @@
 
   <Sheet bind:open={tidyOpen} title="Подреди имената">
     <div class="stack">
-      <p class="muted" style="margin: 0">Устройства, които каталогът не разпознава както са написани. Приемането сменя само производителя и модела (и свързва изгледа) — височината остава както е измерена.</p>
+      <p class="muted" style="margin: 0">Устройства, чиито имена се различават от каталога. Приемането сменя само производителя и модела (и свързва изгледа) — височината остава както е измерена.</p>
       {#each tidy as g (g.key)}
         <div class="tidy">
           <div style="min-width: 0">

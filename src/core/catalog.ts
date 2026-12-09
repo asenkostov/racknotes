@@ -215,6 +215,13 @@ export class Catalog {
   }
 }
 
+/** A linked device whose manufacturer or model is written differently from its catalog type
+ *  (e.g. "Fudjisu" linked to Fujitsu). Writing the part number as the model is fine. */
+export function namesDiffer(manufacturer: string, model: string, t: CatalogType): boolean {
+  if (norm(manufacturer) !== norm(t.manufacturer)) return true;
+  return ![norm(t.model), norm(t.part)].includes(norm(model));
+}
+
 export const ref = (t: CatalogType): CatalogRef => ({ slug: t.slug, ...(t.front ? { front: t.front } : {}), ...(t.rear ? { rear: t.rear } : {}) });
 
 /** URL of an elevation image, pinned to the catalog's commit. */
