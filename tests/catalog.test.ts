@@ -34,3 +34,23 @@ describe('device type catalog', () => {
     );
   });
 });
+
+describe('did you mean', () => {
+  it('fixes a misspelt manufacturer', () => {
+    expect(cat.suggestMaker('Fudjisu')).toBe('Fujitsu');
+    expect(cat.suggestMaker('Cisco')).toBeUndefined();
+    expect(cat.suggestFix('Fudjisu', 'PRIMERGY RX2530 M6')).toMatchObject({ reason: 'maker', type: { manufacturer: 'Fujitsu', model: 'PRIMERGY RX2530 M6' } });
+  });
+  it('finds a model listed under another manufacturer', () => {
+    expect(cat.suggestFix('Hp', 'Pro liant Dl 360 gen 10')).toMatchObject({ reason: 'other-maker', type: { manufacturer: 'HPE', model: 'ProLiant DL360 Gen10' } });
+  });
+  it('fixes a near-miss model of the same manufacturer', () => {
+    expect(cat.suggestFix('Cisco', 'Catalist 9300-48P')).toMatchObject({ reason: 'spelling', type: { model: 'Catalyst 9300-48P' } });
+  });
+  it('does not guess', () => {
+    expect(cat.suggestFix('Cisco', 'C9300-48P')).toBeUndefined(); // already exact
+    expect(cat.suggestFix('', 'Тава')).toBeUndefined();
+    expect(cat.suggestFix('Eaton', '5sc3000')).toBeUndefined(); // not in the library
+    expect(cat.suggestFix('Cisco', '')).toBeUndefined();
+  });
+});

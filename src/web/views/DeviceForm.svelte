@@ -84,6 +84,9 @@
   let suggestOpen = $state(false);
   const suggestions = $derived(suggestOpen && form && catalog.cat ? catalog.cat.search(form.manufacturer, form.model, 6) : []);
   const linked = $derived(form?.catalog ? catalog.cat?.get(form.catalog.slug) : undefined);
+  // "Did you mean …?" for a device the catalog does not recognise as typed. One tap applies it.
+  const fix = $derived(form && !form.catalog && catalog.cat ? catalog.cat.suggestFix(form.manufacturer, form.model) : undefined);
+  const makerFix = $derived(form && !form.catalog && !fix && catalog.cat ? catalog.cat.suggestMaker(form.manufacturer) : undefined);
 
   function pick(t: CatalogType) {
     if (!form) return;
@@ -349,6 +352,17 @@
             {/each}
           </div>
         {/if}
+        {#if fix && !suggestions.length}
+          <div class="didyou">
+            <span>Имаше предвид <b>{fix.type.manufacturer} {fix.type.model}</b>?<span class="muted"> · {fix.type.uHeight ? fix.type.uHeight + 'U' : '0U'}{fix.type.front ? ' · с изглед' : ''}</span></span>
+            <button type="button" class="btn small" onclick={() => pick(fix!.type)}>Да</button>
+          </div>
+        {:else if makerFix}
+          <div class="didyou">
+            <span>Производител <b>{makerFix}</b>?</span>
+            <button type="button" class="btn small" onclick={() => (form!.manufacturer = makerFix!)}>Да</button>
+          </div>
+        {/if}
         {#if form.catalog}
           <div class="linked">
             <div class="linked-imgs">
@@ -502,5 +516,7 @@
   .v-missing { border-color: #b91c1c; color: #7f1d1d; }
   .v-new { border-color: #7c3aed; }
   .vdiff { font-size: 14px; }
+  .didyou { grid-column: 1 / -1; display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 8px 8px 8px 12px; border-radius: 10px; background: #eef6ff; border: 1px solid #93c5fd; font-size: 14px; }
+  .didyou .btn { flex: none; min-width: 64px; }
   .link { background: none; border: 0; padding: 0; color: var(--accent-ink); font-weight: 600; cursor: pointer; text-decoration: underline; }
 </style>

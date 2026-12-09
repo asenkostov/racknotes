@@ -98,6 +98,70 @@ export class Catalog {
     return this.byMaker.get(k)?.[0]?.manufacturer;
   }
 
+  /**
+   * A known manufacturer for a misspelt one ("Fudjisu" → "Fujitsu"), or undefined when the
+   * input is already known, empty, or no single candidate is close enough.
+   */
+  suggestMaker(input: string): string | undefined {
+    const n = norm(input);
+    if (n.length < 2 || this.maker(input)) return undefined;
+    let best: { name: string; d: number } | undefined;
+    let second = Infinity;
+    for (const [k, list] of this.byMaker) {
+      // Prefix of a longer name ("Allied" → "Allied Telesis") counts as close.
+      const d = k.startsWith(n) && n.length >= 4 ? 0.5 : distance(n, k, 3);
+      if (!best || d < best.d) {
+        second = best?.d ?? Infinity;
+        best = { name: list[0].manufacturer, d };
+      } else if (d < second) second = d;
+    }
+    const limit = n.length <= 4 ? 1 : n.length <= 8 ? 2 : 3;
+    return best && best.d <= limit && best.d < second ? best.name : undefined;
+  }
+
+  /**
+   * The catalog type a not-yet-linked device most likely is, with why:
+   * - 'maker': the manufacturer is misspelt, the model matches under the right one;
+   * - 'other-maker': the model exists exactly, but under another manufacturer (HP → HPE);
+   * - 'spelling': the model is a near miss of exactly one model of that manufacturer.
+   * Never guesses between several candidates.
+   */
+  suggestFix(manufacturer: string, model: string): { type: CatalogType; reason: 'maker' | 'other-maker' | 'spelling' } | undefined {
+    if (!model.trim() || this.exact(manufacturer, model)) return undefined;
+    const fixed = this.suggestMaker(manufacturer);
+    if (fixed) {
+      const t = this.exact(fixed, model);
+      if (t) return { type: t, reason: 'maker' };
+    }
+    const q = norm(model);
+    const c = core(model);
+    if (q.length >= 4) {
+      const hits = this.keys.filter(k => k.model === q || k.part === q || k.tail === q || (c.length >= 4 && k.core === c));
+      const makers = new Set(hits.map(h => h.t.manufacturer));
+      if (makers.size === 1 && hits.length >= 1) {
+        // Several entries of one manufacturer for the same text: take the exact model name.
+        const t = hits.find(h => h.model === q)?.t ?? (hits.length === 1 ? hits[0].t : undefined);
+        if (t) return { type: t, reason: 'other-maker' };
+      }
+    }
+    const maker = this.maker(manufacturer) ?? fixed;
+    if (maker && c.length >= 4) {
+      const own = this.keys.filter(k => k.t.manufacturer === maker);
+      let best: { t: CatalogType; d: number } | undefined;
+      let second = Infinity;
+      for (const k of own) {
+        const d = Math.min(distance(c, k.core, 3), distance(q, k.part, 3));
+        if (!best || d < best.d) {
+          second = best?.d ?? Infinity;
+          best = { t: k.t, d };
+        } else if (d < second) second = d;
+      }
+      const limit = c.length <= 6 ? 1 : 2;
+      if (best && best.d <= limit && best.d < second) return { type: best.t, reason: 'spelling' };
+    }
+    return undefined;
+  }
+
   get(slug: string): CatalogType | undefined {
     return this.bySlug.get(slug);
   }
@@ -156,3 +220,21 @@ export const ref = (t: CatalogType): CatalogRef => ({ slug: t.slug, ...(t.front 
 /** URL of an elevation image, pinned to the catalog's commit. */
 export const imageUrl = (sha: string, path: string) =>
   `https://raw.githubusercontent.com/netbox-community/devicetype-library/${sha}/elevation-images/${path.split('/').map(encodeURIComponent).join('/')}`;
+
+/** Levenshtein distance, giving up (returning max + 1) once it is certainly above max. */
+export function distance(a: string, b: string, max = Infinity): number {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    let low = i;
+    for (let j = 1; j <= b.length; j++) {
+      const v = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      cur.push(v);
+      if (v < low) low = v;
+    }
+    if (low > max) return max + 1;
+    prev = cur;
+  }
+  return prev[b.length];
+}

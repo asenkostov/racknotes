@@ -12,7 +12,9 @@
   import Status from '../lib/Status.svelte';
   import Photos from '../lib/Photos.svelte';
   import { downloadBlob, exportSurvey } from '../lib/backup.ts';
-  import { autoLink, cacheImages } from '../lib/catalog.svelte.ts';
+  import { autoLink, cacheImages, catalog, loadCatalog } from '../lib/catalog.svelte.ts';
+  import { ref, type CatalogType } from '../../core/catalog.ts';
+  import type { Device } from '../../core/model.ts';
   import { baseline, diffCsv, summary } from '../../core/verify.ts';
   import { ui } from '../lib/ui.svelte.ts';
 
@@ -141,6 +143,55 @@
     } finally {
       imgBusy = '';
     }
+  }
+
+  // --- "tidy names": devices the catalog does not recognise as typed, with a fix to accept ---
+  loadCatalog();
+  interface Tidy {
+    key: string;
+    manufacturer: string;
+    model: string;
+    devices: Device[];
+    type?: CatalogType;
+    maker?: string;
+    reason?: 'maker' | 'other-maker' | 'spelling';
+  }
+  const tidy = $derived.by(() => {
+    const cat = catalog.cat;
+    if (!cat || !data.value) return [] as Tidy[];
+    const groups = new Map<string, Tidy>();
+    for (const d of data.value.devices) {
+      if (d.catalog) continue;
+      const key = d.manufacturer.trim() + '\u0000' + d.model.trim();
+      if (!groups.has(key)) groups.set(key, { key, manufacturer: d.manufacturer.trim(), model: d.model.trim(), devices: [] });
+      groups.get(key)!.devices.push(d);
+    }
+    const out: Tidy[] = [];
+    for (const g of groups.values()) {
+      const f = cat.suggestFix(g.manufacturer, g.model);
+      if (f) out.push({ ...g, type: f.type, reason: f.reason });
+      else {
+        const m = cat.suggestMaker(g.manufacturer);
+        if (m) out.push({ ...g, maker: m });
+      }
+    }
+    return out.sort((a, b) => b.devices.length - a.devices.length);
+  });
+  const tidyCount = $derived(tidy.reduce((n, g) => n + g.devices.length, 0));
+  let tidyOpen = $state(false);
+  const reasonLabel = { maker: 'производителят е изписан различно', 'other-maker': 'моделът е при друг производител', spelling: 'моделът е изписан почти така' };
+  async function acceptTidy(g: Tidy) {
+    // Names and the catalog link only: the height stays as measured on site.
+    const rows = $state.snapshot(g.devices).map(d =>
+      g.type ? { ...d, manufacturer: g.type.manufacturer, model: g.type.model, catalog: ref(g.type) } : { ...d, manufacturer: g.maker! }
+    );
+    await saveMany([{ table: 'devices', rows }]);
+  }
+  async function acceptAll() {
+    const n = tidyCount;
+    for (const g of [...tidy]) await acceptTidy(g);
+    toast(`Поправени ${n} устройства.`);
+    tidyOpen = false;
   }
 
   let exporting = $state(false);
@@ -276,7 +327,10 @@
     <div class="card">
       <h3 style="font-size: 15px">Изгледи на моделите</h3>
       <p class="muted" style="margin: 0">{linkedCount} от {data.value?.devices.length ?? 0} устройства са свързани с каталога, {imageCount} имат изглед. Преди обект без връзка свали изгледите, за да се виждат и офлайн.</p>
-      <button class="btn small dark" style="align-self: flex-start" onclick={prepareImages} disabled={!!imgBusy}>{imgBusy || 'Свържи моделите и свали изгледите'}</button>
+      <div style="display: flex; gap: 8px; flex-wrap: wrap">
+        <button class="btn small dark" onclick={prepareImages} disabled={!!imgBusy}>{imgBusy || 'Свържи моделите и свали изгледите'}</button>
+        {#if tidy.length}<button class="btn small" onclick={() => (tidyOpen = true)}>Подреди имената ({tidyCount})</button>{/if}
+      </div>
     </div>
     <div class="card">
       <h3 style="font-size: 15px">NetBox</h3>
@@ -324,6 +378,30 @@
     <Photos surveyId={survey.id} ownerKind="survey" ownerId={survey.id} />
   </Sheet>
 
+  <Sheet bind:open={tidyOpen} title="Подреди имената">
+    <div class="stack">
+      <p class="muted" style="margin: 0">Устройства, които каталогът не разпознава както са написани. Приемането сменя само производителя и модела (и свързва изгледа) — височината остава както е измерена.</p>
+      {#each tidy as g (g.key)}
+        <div class="tidy">
+          <div style="min-width: 0">
+            <div class="muted" style="font-size: 13px"><s>{g.manufacturer || '—'} · {g.model || '—'}</s> · {g.devices.length} {g.devices.length === 1 ? 'устройство' : 'устройства'}</div>
+            {#if g.type}
+              <div><b>{g.type.manufacturer} · {g.type.model}</b>{g.type.front ? ' · с изглед' : ''}</div>
+              <div class="muted" style="font-size: 12px">{reasonLabel[g.reason!]}{g.devices.some(d => !d.parentId && g.type!.uHeight >= 1 && d.uHeight !== Math.ceil(g.type!.uHeight)) ? ` · в каталога е ${g.type.uHeight}U — височината не се сменя` : ''}</div>
+            {:else}
+              <div><b>{g.maker} · {g.model || '—'}</b></div>
+              <div class="muted" style="font-size: 12px">само производителят; моделът не е в каталога</div>
+            {/if}
+          </div>
+          <button class="btn small" onclick={() => acceptTidy(g)}>Приеми</button>
+        </div>
+      {:else}
+        <p style="margin: 0">✓ Всичко е подредено.</p>
+      {/each}
+      {#if tidy.length > 1}<button class="btn primary block" onclick={acceptAll}>Приеми всички ({tidyCount})</button>{/if}
+    </div>
+  </Sheet>
+
   <Sheet bind:open={notesOpen} title="Бележки за огледа">
     <form class="stack" onsubmit={saveNotes}>
       <div class="field"><label for="nt">Бележки</label><textarea id="nt" bind:value={notes} rows="6"></textarea></div>
@@ -331,3 +409,8 @@
     </form>
   </Sheet>
 {/if}
+
+<style>
+  .tidy { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--line-2); }
+  .tidy .btn { flex: none; }
+</style>
