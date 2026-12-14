@@ -41,11 +41,9 @@ npx wrangler deploy         # ръчен deploy (изисква `npx wrangler lo
 
 ## Тестови версии по клонове
 
-Всеки клон, различен от `main`, се качва като отделна тестова версия на
-`https://<име-на-клона>.racknotes.asenkostov.eu` (точките и наклонените черти в името стават тирета),
-зад същата Access политика. `main` е основната версия на `https://racknotes.asenkostov.eu`.
-
-Настройката е в `wrangler.jsonc`: `previews_enabled: true` на домейна и блок `previews` със собствени `vars` и D1 бази (`racknotes-preview`, `racknotes-photos-preview`), така че тестовите версии никога не пипат данните от продукцията.
+Няма. От 14.12.2026 се качва само `main` на `https://racknotes.asenkostov.eu`; тестовите версии по клонове
+и базите им (`racknotes-preview`, `racknotes-photos-preview`) са махнати, за да се освободят две места за D1
+в безплатния план (лимит 10 бази). Промени се пробват локално с `npx wrangler dev`, после PR към `main`.
 
 ## Бекъп и връщане
 
@@ -60,14 +58,14 @@ npx wrangler d1 export racknotes-photos-eu --remote --output=racknotes-photos-$(
 
 Файловете съдържат данни на клиенти: пазят се само в служебно криптирано хранилище.
 
-**Учебно възстановяване (на тестовата база, никога на продукцията):**
+**Учебно възстановяване (локално, никога на продукцията):**
 
 ```bash
-npx wrangler d1 time-travel info racknotes-preview               # текущ bookmark
-# … промени нещо в тестовата версия …
-npx wrangler d1 time-travel restore racknotes-preview --timestamp=<ISO време преди промяната>
+npx wrangler d1 execute racknotes --local --file=racknotes-<дата>.sql            # копие в локалната база
+npx wrangler d1 execute racknotes --local --command "SELECT count(*) FROM records"  # проверка
+npx wrangler d1 time-travel info racknotes                                        # само четене: текущ bookmark
 ```
 
-Или от копие: `npx wrangler d1 execute racknotes-preview --remote --file=racknotes-<дата>.sql` върху празна база.
+`time-travel restore` върху продукцията се пуска само при реален инцидент и след ръчно копие.
 
 **Връщане на кода:** `npx wrangler deployments list` и `npx wrangler rollback <version-id>`. Схемата на базата се създава от самия Worker (`CREATE TABLE IF NOT EXISTS`), затова отделни миграции няма; промяна на схема изисква ръчно копие преди нея.
