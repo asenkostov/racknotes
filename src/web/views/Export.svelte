@@ -51,7 +51,8 @@
     const files: Record<string, Uint8Array> = { 'README.txt': strToU8(readme(result, v.survey, when.slice(0, 16).replace('T', ' '))) };
     for (const f of result.files) files[f.name] = strToU8(csv(f));
     const zip = zipSync(files, { level: 6 });
-    const name = `netbox-${v.survey.site || v.survey.tenant || 'obekt'}-${when.slice(0, 10)}.zip`.replace(/[^\p{L}\p{N}._-]+/gu, '-');
+    // No client or site in the name: Downloads is often a synced folder (the site is in README.txt inside).
+    const name = `racknotes-export-${when.slice(0, 10)}.zip`;
     downloadBlob(new Blob([zip as BlobPart], { type: 'application/zip' }), name);
   }
   function downloadOne(f: CsvFile) {
