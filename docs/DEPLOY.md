@@ -52,8 +52,9 @@ npx wrangler deploy         # ръчен deploy (изисква `npx wrangler lo
 **Ръчно копие извън Cloudflare** — веднъж седмично и преди всяка промяна на схемата:
 
 ```bash
-npx wrangler d1 export racknotes --remote --output=racknotes-$(date +%F).sql
-npx wrangler d1 export racknotes-photos-eu --remote --output=racknotes-photos-$(date +%F).sql
+mkdir -p ~/racknotes-backup   # извън repo-то: `*.sql` и `backups/` са в .gitignore, но файлът няма работа до кода
+npx wrangler d1 export racknotes --remote --output=$HOME/racknotes-backup/racknotes-$(date +%F).sql
+npx wrangler d1 export racknotes-photos-eu --remote --output=$HOME/racknotes-backup/racknotes-photos-$(date +%F).sql
 ```
 
 Файловете съдържат данни на клиенти: пазят се само в служебно криптирано хранилище.
@@ -61,8 +62,12 @@ npx wrangler d1 export racknotes-photos-eu --remote --output=racknotes-photos-$(
 **Учебно възстановяване (локално, никога на продукцията):**
 
 ```bash
-npx wrangler d1 execute racknotes --local --file=racknotes-<дата>.sql            # копие в локалната база
-npx wrangler d1 execute racknotes --local --command "SELECT count(*) FROM records"  # проверка
+T=$(mktemp -d)   # празна временна база, не тази на `wrangler dev`
+npx wrangler d1 execute racknotes --local --persist-to=$T --file=$HOME/racknotes-backup/racknotes-<дата>.sql
+npx wrangler d1 execute racknotes --local --persist-to=$T --command "SELECT count(*) FROM records"
+npx wrangler d1 execute racknotes-photos-eu --local --persist-to=$T --file=$HOME/racknotes-backup/racknotes-photos-<дата>.sql
+npx wrangler d1 execute racknotes-photos-eu --local --persist-to=$T --command "SELECT COUNT(*), SUM(size) FROM blobs"
+rm -rf $T        # временното копие съдържа данни на клиенти
 npx wrangler d1 time-travel info racknotes                                        # само четене: текущ bookmark
 ```
 
