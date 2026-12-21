@@ -2,9 +2,7 @@
 
 Теренен опис на клиентско оборудване: шкафове по U, устройства, помещения и снимки — на телефона, без връзка. После справки от компютър и импорт в **NetBox 4.1.11**.
 
-*Offline field survey of client racks for MSPs: import from NetBox 4.1.11, walk the site on your phone, no signal needed.*
-
-> Статус: **0.17** — опис на терен без връзка, синхронизация на екипа, внос от NetBox и проверка на обект на място, план на етажа и 3D. **Експортът към NetBox (CSV) още го няма** — виж [docs/ROADMAP.md](docs/ROADMAP.md).
+*Offline field survey of client racks for MSPs: pull from NetBox 4.1.11, walk the site on your phone with no signal, export a CSV bundle back to NetBox.*
 
 **Защо не просто NetBox?** NetBox е източникът на истина, но в сървърното на клиента често няма мрежа, а формите му не са за телефон в една ръка. RackNotes взима данните от NetBox, проверяваш ги на място без връзка, а екипът ги синхронизира после.
 
@@ -62,7 +60,7 @@ docs/         пътна карта и инсталиране
 
 ## Данни и сигурност
 
-В repo-то няма данни от огледи, ключове или адреси на клиенти. Данните са в Cloudflare D1 с юрисдикция ЕС, зад Cloudflare Access; тестовите версии ползват отделни бази. Какво се събира, колко се пази и как се трие — в [docs/PRIVACY.md](docs/PRIVACY.md).
+В repo-то няма данни от огледи, ключове или адреси на клиенти. Данните са в Cloudflare D1 с юрисдикция ЕС, зад Cloudflare Access; има само една версия (`main`), без тестови копия на данните. Какво се събира, колко се пази и как се трие — в [docs/PRIVACY.md](docs/PRIVACY.md).
 
 ## Лиценз
 

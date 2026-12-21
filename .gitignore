@@ -6,3 +6,6 @@ dev-dist/
 .env*
 *.log
 .DS_Store
+# D1 exports hold client data: never next to the code
+*.sql
+backups/

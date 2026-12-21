@@ -173,10 +173,12 @@ export function buildExport(input: ExportInput, known: Known): ExportResult {
       roles.rows.push({ name: role, slug: slugify(role), color: (d.roleColor || roleColors(role).bg).replace('#', '').toLowerCase() });
     }
     const tk = key(m, model).toLowerCase();
-    const h = d.parentId ? 0 : Math.max(1, d.uHeight);
+    // The type's real height, also for a device first seen on a tray: NetBox refuses a 0U type for a racked device
+    // of the same model, and devices on a tray go in without a position anyway.
+    const h = Math.max(1, d.uHeight);
     if (fromNb || has(known.deviceTypes, key(m, model))) continue;
     if (seenT.has(tk)) {
-      if (seenT.get(tk) !== h && h) warnings.push(`${m} ${model}: устройства с различна височина — типът е с ${seenT.get(tk)}U.`);
+      if (seenT.get(tk) !== h) warnings.push(`${m} ${model}: устройства с различна височина — типът е с ${seenT.get(tk)}U.`);
       continue;
     }
     seenT.set(tk, h);
