@@ -117,3 +117,30 @@ describe('export of a verified NetBox site', () => {
     expect(readme(r, input.survey, t)).toContain('12-devices-missing-offline.csv  (1)');
   });
 });
+
+describe('device types for devices on a tray', () => {
+  // A model first met on a shelf used to become a 0U type, and NetBox then refused the same model in a U (review 2026-12-21).
+  const r = buildExport(
+    {
+      survey: survey(),
+      floors: [floor('f1', 'Етаж 1')],
+      rooms: [room('rm1', 'f1', 'Сървърно 1.04')],
+      racks: [rack('r1', 'rm1', 'R01')],
+      devices: [
+        dev('SHELF', { manufacturer: 'Generic', model: 'Shelf 1U', role: 'Shelf', uHeight: 1, position: 20 }),
+        dev('NAS-A', { manufacturer: 'Synology', model: 'DS923+', role: 'Storage', uHeight: 2, parentId: 'SHELF', position: 0 }),
+        dev('NAS-B', { manufacturer: 'Synology', model: 'DS923+', role: 'Storage', uHeight: 2, position: 10 })
+      ]
+    },
+    emptyKnown()
+  );
+  it('keeps the real height of a model first seen on a tray', () => {
+    const types = file(r, '06-device-types')!.rows;
+    expect(types.find(x => x.model === 'DS923+')).toMatchObject({ u_height: 2 });
+    expect(types.every(x => Number(x.u_height) >= 1)).toBe(true);
+    expect(r.warnings.join(' ')).not.toMatch(/0U/);
+  });
+  it('still puts the device on the tray without a U', () => {
+    expect(file(r, '09-devices')!.rows.find(x => x.name === 'NAS-A')).toMatchObject({ position: '', face: '', comments: 'Стои на/в: SHELF' });
+  });
+});
