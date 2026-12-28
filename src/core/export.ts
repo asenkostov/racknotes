@@ -10,6 +10,7 @@
 import type { Device, Floor, Rack, Room, Survey } from './model.ts';
 import { roleColors } from './roles.ts';
 import { diff, verifyState } from './verify.ts';
+import { overlaps, uLabel } from './rack.ts';
 
 /** What already exists in NetBox, as far as we know (from imported NetBox files). */
 export interface Known {
@@ -90,6 +91,9 @@ const synthetic = (x: Floor | Room) => !x.netboxId && (x.id.endsWith('-floor') |
 export function buildExport(input: ExportInput, known: Known): ExportResult {
   const { survey, floors, rooms, racks } = input;
   const warnings: string[] = [];
+  // Already marked „В NetBox“: a second import would refuse the names or duplicate the unnamed devices.
+  if (survey.status === 'imported')
+    warnings.push('Огледът е отбелязан „В NetBox“ — клиентът, обектът, помещенията, шкафовете и новите устройства вече са внесени; не пускай 01–03, 07 и 09 пак.');
   const site = survey.site.trim() || survey.tenant.trim() || 'Обект';
   const tenant = survey.tenant.trim();
   const has = (list: string[], k: string) => list.some(x => x.toLowerCase() === k.toLowerCase());
@@ -224,6 +228,21 @@ export function buildExport(input: ExportInput, known: Known): ExportResult {
     if (d.notes.trim()) parts.push(d.notes.trim());
     return parts.join('\n');
   };
+  // Two records on one U (two people offline, or a double tap): NetBox refuses the whole file. The one that is
+  // already in NetBox (or the older one) keeps the U; the other goes into the rack without a position, with a warning.
+  const unplaced = new Set<string>();
+  for (const r of racks) {
+    const inRack = devices
+      .filter(d => d.rackId === r.id && !d.parentId && !d.nb?.parentId && d.position > 0)
+      .sort((a, b) => Number(!a.netboxId) - Number(!b.netboxId) || a.createdAt.localeCompare(b.createdAt));
+    const kept: Device[] = [];
+    for (const d of inRack) {
+      const hit = kept.find(o => overlaps(o, d));
+      if (!hit) { kept.push(d); continue; }
+      unplaced.add(d.id);
+      warnings.push(`${r.name} ${uLabel(d.position + d.uHeight - 1, d.position)}: ${d.name || d.model || 'устройство'} се застъпва с ${hit.name || hit.model || 'друго устройство'} — влиза без U позиция; премести го в шкафа и изнеси пак.`);
+    }
+  }
   const newDev: CsvFile = {
     name: '09-devices.csv',
     where: 'Devices → Devices → Import',
@@ -235,7 +254,7 @@ export function buildExport(input: ExportInput, known: Known): ExportResult {
     if (d.netboxId) continue;
     const b = base(d);
     // Devices on a tray or shelf: in the rack without a U position (NetBox can't stack them in one U).
-    const racked = !d.parentId && d.position > 0;
+    const racked = !d.parentId && d.position > 0 && !unplaced.has(d.id);
     newDev.rows.push({
       name: d.name.trim(),
       role: roleOf(d),
@@ -280,7 +299,7 @@ export function buildExport(input: ExportInput, known: Known): ExportResult {
       childUpd.rows.push(common);
       continue;
     }
-    const racked = !d.parentId && d.position > 0;
+    const racked = !d.parentId && d.position > 0 && !unplaced.has(d.id);
     devUpd.rows.push({ ...common, location: b.location, rack: b.rack?.name ?? '', position: racked ? d.position : '', face: racked ? d.face : '' });
   }
   const ips = input.devices.filter(d => d.mgmtIp && (!d.netboxId || d.nb?.mgmtIp !== d.mgmtIp));

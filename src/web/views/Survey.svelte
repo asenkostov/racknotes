@@ -161,6 +161,8 @@
     if (!cat || !data.value) return [] as Tidy[];
     const groups = new Map<string, Tidy>();
     for (const d of data.value.devices) {
+      // Already in NetBox: a new name here would mean a new device type there and a type change on a live device.
+      if (d.nb && d.netboxId) continue;
       let linked: CatalogType | undefined;
       if (d.catalog) {
         // Linked, but written differently from the catalog (e.g. "Fudjisu" linked to Fujitsu).

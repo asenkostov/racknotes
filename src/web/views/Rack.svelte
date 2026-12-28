@@ -126,6 +126,13 @@
   // --- tapped an empty U: what goes there ---
   let add = $state<{ face: Face; top: number; bottom: number; at: number } | null>(null);
   let addOpen = $state(false);
+  /** A choice in the sheet is being saved: a second tap (double tap, slow phone) must not add a second device. */
+  let busy = $state(false);
+  async function once(fn: () => Promise<unknown>) {
+    if (busy) return;
+    busy = true;
+    try { await fn(); } finally { busy = false; }
+  }
   function openAdd(f: Face, top: number, bottom: number, at: number) {
     add = { face: f, top, bottom, at };
     addOpen = true;
@@ -164,9 +171,10 @@
     d.position = pos;
     const err = placementError(rack.uHeight, placedDevs, d);
     if (err) return toast(err);
+    // Close the sheet before saving, so a second tap has nothing to hit.
+    addOpen = false;
     // Fields copied from a live record are reactive proxies: IndexedDB needs plain data.
     await save('devices', $state.snapshot(d) as Device);
-    addOpen = false;
     toast(`Добавено в ${uLabel(d.position + d.uHeight - 1, d.position)}: ${label}.`);
   }
   async function pickKind(k: Kind) {
@@ -325,14 +333,14 @@
   <Sheet bind:open={addOpen} title={add ? `Какво има в U${add.at}?` : ''}>
     <div class="stack">
       {#if previous}
-        <button type="button" class="btn block same" onclick={samePrevious}>
+        <button type="button" class="btn block same" disabled={busy} onclick={() => once(samePrevious)}>
           <span>Като предишното</span>
           <span class="muted">{previous.manufacturer} {previous.model}{previous.role ? ' · ' + previous.role : ''} · {previous.uHeight}U</span>
         </button>
       {/if}
       <div class="kinds">
         {#each KINDS as k (k.key)}
-          <button type="button" class="kind" class:passive={!!k.generic} style="--c: {roleColors(roleFor(k, usedRoles)).bg}" onclick={() => pickKind(k)}>{k.label}</button>
+          <button type="button" class="kind" class:passive={!!k.generic} style="--c: {roleColors(roleFor(k, usedRoles)).bg}" disabled={busy} onclick={() => once(() => pickKind(k))}>{k.label}</button>
         {/each}
         <button type="button" class="kind other" onclick={() => { addOpen = false; go(formUrl('')); }}>Друго…</button>
       </div>
