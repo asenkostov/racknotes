@@ -87,3 +87,21 @@ describe('moving by tapping free space', () => {
     expect(nearestFit(rackH, [...devs, low], { id: 'x', position: 0, uHeight: 4, face: 'front' }, 9, 7, 8)).toBeNull();
   });
 });
+
+// Two records on one U (two people offline, or a double tap): both stay visible (review 2026-12-28).
+describe('two devices on one U', () => {
+  it('shows both, marked as a clash, instead of hiding the second', () => {
+    const segs = elevation(12, [dev('b', 10, 1, 'front', false), dev('c', 10, 1, 'front', false), dev('d', 5, 1, 'front', false)], 'front');
+    const devs = segs.filter(s => s.kind === 'device');
+    expect(devs.map(s => s.kind === 'device' && [s.id, s.top, s.bottom, s.clash ?? false])).toEqual([
+      ['b', 10, 10, true], ['c', 10, 10, true], ['d', 5, 5, false]
+    ]);
+    // free space is still computed once and never overlaps a device
+    expect(segs.filter(s => s.kind === 'free').map(s => [s.top, s.bottom])).toEqual([[12, 11], [9, 6], [4, 1]]);
+  });
+  it('marks a partial overlap too, and leaves the other face alone', () => {
+    const d = [dev('big', 9, 3, 'front', false), dev('small', 10, 1, 'front', false), dev('rear', 10, 1, 'rear', false)];
+    expect(elevation(12, d, 'front').filter(s => s.kind === 'device' && s.clash).map(s => s.kind === 'device' && s.id).sort()).toEqual(['big', 'small']);
+    expect(elevation(12, d, 'rear').filter(s => s.kind === 'device').map(s => s.kind === 'device' && [s.id, s.clash ?? false])).toEqual([['rear', false]]);
+  });
+});

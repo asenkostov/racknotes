@@ -11,23 +11,33 @@ export interface Placed {
 }
 
 export type Segment =
-  | { kind: 'device'; top: number; bottom: number; id: string }
+  /** clash: the device overlaps another one in this face (two records on one U) — shown in red, not hidden. */
+  | { kind: 'device'; top: number; bottom: number; id: string; clash?: true }
   | { kind: 'free'; top: number; bottom: number };
 
 const occupies = (d: Placed, face: 'front' | 'rear') =>
   d.position > 0 && (d.face === face || d.fullDepth !== false);
 
-/** Top-down list of device blocks and free gaps for one face. */
+/** Two placed devices take the same U in the same space (same face, or either of them is full depth). */
+export function overlaps(a: Placed, b: Placed): boolean {
+  if (a.id === b.id || a.position <= 0 || b.position <= 0) return false;
+  const sameSpace = a.face === b.face || a.fullDepth !== false || b.fullDepth !== false;
+  return sameSpace && a.position < b.position + b.uHeight && b.position < a.position + a.uHeight;
+}
+
+/** Top-down list of device blocks and free gaps for one face. Overlapping devices are all kept, marked `clash`. */
 export function elevation(rackHeight: number, devices: Placed[], face: 'front' | 'rear'): Segment[] {
   const shown = devices
     .filter(d => occupies(d, face))
     .sort((a, b) => b.position - a.position);
+  const clash = new Set(shown.filter(d => shown.some(o => overlaps(d, o))).map(d => d.id));
   const out: Segment[] = [];
   let cursor = rackHeight;
   for (const d of shown) {
     const top = Math.min(d.position + d.uHeight - 1, rackHeight);
     if (top < cursor) out.push({ kind: 'free', top: cursor, bottom: top + 1 });
-    if (top <= cursor) out.push({ kind: 'device', top, bottom: d.position, id: d.id });
+    if (top <= cursor || clash.has(d.id))
+      out.push({ kind: 'device', top, bottom: d.position, id: d.id, ...(clash.has(d.id) ? { clash: true as const } : {}) });
     cursor = Math.min(cursor, d.position - 1);
   }
   if (cursor >= 1) out.push({ kind: 'free', top: cursor, bottom: 1 });
@@ -56,14 +66,7 @@ export function placementError(
     return 'Невалидна U позиция.';
   if (candidate.position + candidate.uHeight - 1 > rackHeight)
     return `Устройството излиза над U${rackHeight}.`;
-  for (const d of devices) {
-    if (d.id === candidate.id || d.position <= 0) continue;
-    const sameSpace =
-      d.face === candidate.face || d.fullDepth !== false || candidate.fullDepth !== false;
-    const overlap =
-      candidate.position < d.position + d.uHeight && d.position < candidate.position + candidate.uHeight;
-    if (sameSpace && overlap) return 'Позицията се застъпва с друго устройство.';
-  }
+  if (devices.some(d => overlaps(d, candidate))) return 'Позицията се застъпва с друго устройство.';
   return null;
 }
 

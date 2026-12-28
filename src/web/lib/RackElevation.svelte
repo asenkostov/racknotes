@@ -75,7 +75,7 @@
       {#each units as u}<span style="height: {uPx}px; line-height: {uPx}px">{u}</span>{/each}
     </div>
     <div class="elev-rack" style="height: {rack.uHeight * uPx}px; background-size: 100% {uPx}px">
-      {#each segs as s (s.kind + s.top)}
+      {#each segs as s (s.kind + s.top + (s.kind === 'device' ? s.id : ''))}
         {#if s.kind === 'free' && onpick}
           <button
             type="button"
@@ -124,10 +124,11 @@
             class:check={!verifying && d.status === 'check'}
             class:missing={vs === 'missing'}
             class:moving={moving === d.id}
+            class:clash={s.clash}
             class:tray={cells}
             style={other ? `top: ${top(s.top)}px; height: ${height(s.top, s.bottom) - 1}px` : `top: ${top(s.top)}px; height: ${height(s.top, s.bottom) - 1}px; background: ${c.bg}; color: ${c.fg}`}
             href={onpick || cells ? undefined : '#/d/' + d.id}
-            title={`${uLabel(s.top, s.bottom)} · ${d.name || d.model} · ${d.manufacturer} ${d.model}${d.role ? ' · ' + d.role : ''}`}
+            title={`${s.clash ? 'Застъпва се с друго устройство · ' : ''}${uLabel(s.top, s.bottom)} · ${d.name || d.model} · ${d.manufacturer} ${d.model}${d.role ? ' · ' + d.role : ''}`}
           >
             {#if img}
               <img src={imgUrl(img)} alt="" loading="lazy" onerror={() => (broken = new Set([...broken, img]))} />
@@ -179,6 +180,8 @@
     background: repeating-linear-gradient(45deg, #c9d2cf 0 3px, #fff 3px 6px); color: var(--muted); border: 1px solid #8a979c; font-weight: 500;
   }
   .elev-dev.check { box-shadow: inset 0 0 0 3px var(--accent); }
+  /* Two records on one U: both stay visible, outlined, so the person can move or delete one. */
+  .elev-dev.clash { outline: 3px dashed #B91C1C; outline-offset: -3px; opacity: 0.9; }
   .elev-dev.img { background: #1b2a31 !important; padding: 0; }
   .elev-dev.img img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; }
   .elev-dev.img .elev-name, .elev-dev.img .elev-meta { position: relative; background: rgba(19, 35, 43, 0.78); color: #fff; padding: 0 5px; border-radius: 2px; margin: 0 4px; line-height: 1.4; font-size: 11px; }

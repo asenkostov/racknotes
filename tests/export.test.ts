@@ -144,3 +144,34 @@ describe('device types for devices on a tray', () => {
     expect(file(r, '09-devices')!.rows.find(x => x.name === 'NAS-A')).toMatchObject({ position: '', face: '', comments: 'Стои на/в: SHELF' });
   });
 });
+
+// Two records on one U: NetBox refused the whole 09-devices.csv and nothing warned (review 2026-12-28).
+describe('two devices on one U', () => {
+  const later = '2026-11-25T00:00:00Z';
+  const input = (devices: Device[], extra: Partial<Survey> = {}) => ({
+    survey: survey(extra), floors: [floor('f1', 'Етаж 1')], rooms: [room('rm1', 'f1', 'Сървърно 1.04')], racks: [rack('r1', 'rm1', 'R01')], devices
+  });
+  it('keeps the older one on the U, sends the other without a position and warns', () => {
+    const r = buildExport(input([dev('B'), dev('C', { createdAt: later }), dev('D', { position: 20 })]), emptyKnown());
+    const rows = file(r, '09-devices')!.rows;
+    expect(rows.find(x => x.name === 'B')).toMatchObject({ position: 10, face: 'front' });
+    expect(rows.find(x => x.name === 'C')).toMatchObject({ rack: 'R01', position: '', face: '' });
+    expect(rows.find(x => x.name === 'D')).toMatchObject({ position: 20 });
+    expect(r.warnings).toContain('R01 U10: C се застъпва с B — влиза без U позиция; премести го в шкафа и изнеси пак.');
+  });
+  it('gives the U to the device that is already in NetBox', () => {
+    const inNb = dev('OLD', { netboxId: 7, createdAt: later });
+    const r = buildExport(input([dev('NEW'), inNb]), emptyKnown());
+    expect(file(r, '09-devices')!.rows.find(x => x.name === 'NEW')).toMatchObject({ position: '' });
+    expect(r.warnings.some(w => w.startsWith('R01 U10: NEW се застъпва с OLD'))).toBe(true);
+  });
+  it('does not warn when front and rear half-depth devices share a U', () => {
+    const r = buildExport(input([dev('F', { fullDepth: false }), dev('R', { fullDepth: false, face: 'rear' })]), emptyKnown());
+    expect(r.warnings.some(w => w.includes('застъпва'))).toBe(false);
+  });
+  it('warns before a second import of a survey marked „В NetBox“', () => {
+    const r = buildExport(input([dev('B')], { status: 'imported' }), emptyKnown());
+    expect(r.warnings[0]).toMatch(/вече са внесени/);
+    expect(buildExport(input([dev('B')]), emptyKnown()).warnings.some(w => w.includes('вече са внесени'))).toBe(false);
+  });
+});
