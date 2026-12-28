@@ -23,7 +23,10 @@
   // Team URL and AUD tag are public identifiers, not secrets.
   "vars": {
     "ACCESS_TEAM": "https://square-fog-80c9.cloudflareaccess.com",
-    "ACCESS_AUD": "56c7684e9662521c7661903e0821100fe1f9bcda70afa6bc9ed0a29bec5615ae"
+    "ACCESS_AUD": "56c7684e9662521c7661903e0821100fe1f9bcda70afa6bc9ed0a29bec5615ae",
+    // Нощното копие в Google Drive (scripts/drive-backup.gs): Client ID на Access service token
+    // „racknotes-drive-backup“ (създаден 28.12.2026, валиден до 28.12.2027). Не е тайна; тайната е само в Apps Script.
+    "BACKUP_CLIENT_ID": "e0ff38644883b04dc629b9998869c59e.access"
   },
   "observability": { "enabled": true }
 }

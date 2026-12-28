@@ -62,14 +62,16 @@ npx wrangler deploy         # ръчен deploy (изисква `npx wrangler lo
 
 **Настройка (веднъж):**
 1. Cloudflare → Zero Trust → Access → Service credentials → Service Tokens → **Create**: име `racknotes-drive-backup`. Запази Client ID и Client Secret (тайната се показва само веднъж).
-2. Access → Applications → приложението на `racknotes.asenkostov.eu` → Policies → **Add a policy**: Action **Service Auth**, Include **Service Token** = `racknotes-drive-backup`.
-3. В `wrangler.jsonc` → `vars` → `"BACKUP_CLIENT_ID": "<Client ID>.access"` (не е тайна) и PR. Докато е празно, `/api/backup/*` отговаря 403.
+2. Access → Applications → приложението на `racknotes.asenkostov.eu` → Policies → **Add a policy**: Action **Service Auth**, Include **Service Token** = `racknotes-drive-backup`. ✅ 28.12.2026: policy „Нощно копие в Drive (service token)“; токенът изтича на **28.12.2027** — сложи напомняне да се поднови.
+3. В `wrangler.jsonc` → `vars` → `"BACKUP_CLIENT_ID": "<Client ID>.access"` (не е тайна) и PR. Докато е празно, `/api/backup/*` отговаря 403. ✅ 28.12.2026.
 4. script.google.com → **New project**, име `RackNotes Backup`. Постави `scripts/drive-backup.gs`.
 5. Project Settings → **Script Properties**: `CLIENT_ID` и `CLIENT_SECRET` от стъпка 1.
 6. Избери функцията `setup` → **Run**. Google пита за достъп до Drive и външни адреси („Google hasn't verified this app“ — скриптът е твой: Advanced → Go to RackNotes Backup). `setup` прави нощната задача и веднага първото копие.
 
 Последното пускане: Script Properties → `LAST_RUN`. При грешка Google праща имейл. Спиране: script.google.com → Triggers → изтрий задачата и изтрий service token-а.
 След промяна на `scripts/drive-backup.gs` постави новия текст в script.google.com и пусни `setup` — там не се обновява сам.
+
+**Ръчните експорти** (ZIP към NetBox, JSON архиви) се слагат в същата папка, `Backup/RackNotes/exports/`, не на диска на компютъра — така се намират и важи един и същ срок.
 
 **Проба на възстановяването (без wrangler, 1 минута):** свали от Drive последния `racknotes-*.json` и папката `photos`, после:
 
