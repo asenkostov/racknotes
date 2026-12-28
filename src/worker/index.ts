@@ -1,8 +1,8 @@
 import { Hono } from 'hono';
 import type { Change, SyncRequest, SyncResponse, SyncTable } from '../core/sync.ts';
 import { MAX_CHANGES_PER_REQUEST, MAX_PHOTO_BYTES, validateChange } from '../core/sync.ts';
-import { getBlob, putBlob, sha256Hex, sync } from './store.ts';
-import { peek, verifyAccess } from './access.ts';
+import { backupPhotoList, backupRecords, getBlob, putBlob, sha256Hex, sync } from './store.ts';
+import { peek, verifyAccess, verifyAccessClaims } from './access.ts';
 
 // Cloudflare Worker. Static files come from the ASSETS binding (dist/);
 // only /api/* reaches this code (see run_worker_first in wrangler.jsonc).
@@ -17,6 +17,8 @@ type Env = {
    *  When both are set, every API request needs a valid, signed Access token. */
   ACCESS_TEAM?: string;
   ACCESS_AUD?: string;
+  /** Client ID of the Access service token used by the nightly copy to Google Drive (not a secret). Empty = no copy. */
+  BACKUP_CLIENT_ID?: string;
 };
 type Vars = { user: string };
 
@@ -64,6 +66,32 @@ app.get('/me', async c => {
   // Which Access application signed the request (not secret); used to configure strict mode.
   const t = peek(c.req.header('Cf-Access-Jwt-Assertion') ?? '');
   return c.json({ email: who?.email ?? null, source: who?.source ?? null, access: t ? { iss: t.iss, aud: t.aud } : null, strict: !!(c.env.ACCESS_TEAM && c.env.ACCESS_AUD) });
+});
+
+// ---- Nightly copy to Google Drive (scripts/drive-backup.gs, docs/DEPLOY.md) -------------------------
+// Read-only, and only for the one Access service token named in BACKUP_CLIENT_ID — never for a person's
+// session, and the service token gets nothing else (the routes below need an email).
+async function backupCaller(c: { req: { header(n: string): string | undefined }; env: Env }) {
+  const id = c.env.BACKUP_CLIENT_ID?.trim();
+  if (!id) return false;
+  if (c.env.ACCESS_TEAM && c.env.ACCESS_AUD) {
+    const cfg = { team: c.env.ACCESS_TEAM.replace(/\/$/, ''), aud: c.env.ACCESS_AUD.split(',').map(a => a.trim()).filter(Boolean) };
+    const claims = await verifyAccessClaims(c.req.header('Cf-Access-Jwt-Assertion'), cfg).catch(() => null);
+    return !!claims && !claims.email && claims.common_name === id;
+  }
+  // Local development (no Access): same rule as DEV_USER.
+  return !!c.env.DEV_USER;
+}
+app.use('/backup/*', async (c, next) => {
+  if (!(await backupCaller(c))) return c.json({ error: 'Само за нощното копие.' }, 403);
+  await next();
+});
+app.get('/backup/records', async c => c.json(await backupRecords(c.env.DB)));
+app.get('/backup/photos', async c => c.json(await backupPhotoList(c.env.PHOTOS)));
+app.get('/backup/photos/:hash{[0-9a-f]{64}}', async c => {
+  const blob = await getBlob(c.env.PHOTOS, c.req.param('hash'));
+  if (!blob) return c.json({ error: 'Няма такава снимка.' }, 404);
+  return new Response(blob.bytes, { headers: { 'Content-Type': blob.mime, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
 });
 
 // Everything below requires a known user.

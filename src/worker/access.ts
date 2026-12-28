@@ -31,6 +31,8 @@ const b64url = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(
 
 export interface AccessClaims {
   email?: string;
+  /** Service tokens: the token's Client ID (no email). */
+  common_name?: string;
   iss?: string;
   aud?: string | string[];
   exp?: number;
@@ -48,6 +50,12 @@ export function peek(token: string): AccessClaims | null {
 
 /** The verified email, or null if the token is missing, forged, expired or for another application. */
 export async function verifyAccess(token: string | undefined, cfg: AccessConfig): Promise<string | null> {
+  const claims = await verifyAccessClaims(token, cfg);
+  return claims?.email ? claims.email : null;
+}
+
+/** All claims of a verified token (people and service tokens), or null. */
+export async function verifyAccessClaims(token: string | undefined, cfg: AccessConfig): Promise<AccessClaims | null> {
   if (!token) return null;
   const parts = token.split('.');
   if (parts.length !== 3) return null;
@@ -72,5 +80,5 @@ export async function verifyAccess(token: string | undefined, cfg: AccessConfig)
   if (!jwk) return null;
   const key = await crypto.subtle.importKey('jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
   const ok = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, b64url(parts[2]), new TextEncoder().encode(parts[0] + '.' + parts[1]));
-  return ok && claims.email ? claims.email : null;
+  return ok ? claims : null;
 }
