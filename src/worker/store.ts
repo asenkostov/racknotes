@@ -191,3 +191,21 @@ export async function sha256Hex(bytes: ArrayBuffer) {
   const d = await crypto.subtle.digest('SHA-256', bytes);
   return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join('');
 }
+
+// ---- Nightly copy outside Cloudflare (scripts/drive-backup.gs) ------------------------------------
+
+export const BACKUP_FORMAT = 1;
+
+/** Every row of `records` (deleted ones too, so a restore is exact), plus the schema to rebuild it. */
+export async function backupRecords(db: D1Database) {
+  await ensure(db, RECORDS_SCHEMA);
+  const { results } = await db.prepare('SELECT * FROM records ORDER BY seq').all<Record<string, unknown>>();
+  return { app: 'racknotes', format: BACKUP_FORMAT, created_at: new Date().toISOString(), schema: RECORDS_SCHEMA, rows: results };
+}
+
+/** What is in the photo store, without the bytes: the copy fetches each new photo once (they never change). */
+export async function backupPhotoList(photos: D1Database) {
+  await ensure(photos, PHOTOS_SCHEMA);
+  const { results } = await photos.prepare('SELECT hash, mime, size, created_at, created_by FROM blobs ORDER BY created_at').all<{ hash: string; mime: string; size: number; created_at: string; created_by: string }>();
+  return { app: 'racknotes', format: BACKUP_FORMAT, schema: PHOTOS_SCHEMA, photos: results };
+}

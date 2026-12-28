@@ -49,6 +49,40 @@ npx wrangler deploy         # ръчен deploy (изисква `npx wrangler lo
 
 **Автоматично:** D1 Time Travel пази всяка база 7 дни назад (безплатния план). Не изисква настройка.
 
+### Нощно копие в Google Drive
+
+`scripts/drive-backup.gs` върви в Google акаунта на Асен (Google Apps Script) всяка нощ около 3:30 и чете
+от RackNotes само с Access service token. В Drive → `Backup/RackNotes/`:
+
+- `racknotes-ГГГГ-ММ-ДД.json` — всички записи (и изтритите, за точно възстановяване); пазят се **28 дни**, по-старите отиват в кошчето;
+- `photos/<sha256>.<ext>` — всяка снимка веднъж; снимка, която я няма в RackNotes, отива в кошчето (Google я трие след 30 дни).
+  Ако изведнъж „липсват“ над половината снимки, скриптът не пипа нищо и спира с грешка (Google праща имейл).
+
+Решение на Асен (28.12.2026): личният Drive, без допълнително криптиране. Копията съдържат данни на клиенти — папката не се споделя.
+
+**Настройка (веднъж):**
+1. Cloudflare → Zero Trust → Access → Service credentials → Service Tokens → **Create**: име `racknotes-drive-backup`. Запази Client ID и Client Secret (тайната се показва само веднъж).
+2. Access → Applications → приложението на `racknotes.asenkostov.eu` → Policies → **Add a policy**: Action **Service Auth**, Include **Service Token** = `racknotes-drive-backup`.
+3. В `wrangler.jsonc` → `vars` → `"BACKUP_CLIENT_ID": "<Client ID>.access"` (не е тайна) и PR. Докато е празно, `/api/backup/*` отговаря 403.
+4. script.google.com → **New project**, име `RackNotes Backup`. Постави `scripts/drive-backup.gs`.
+5. Project Settings → **Script Properties**: `CLIENT_ID` и `CLIENT_SECRET` от стъпка 1.
+6. Избери функцията `setup` → **Run**. Google пита за достъп до Drive и външни адреси („Google hasn't verified this app“ — скриптът е твой: Advanced → Go to RackNotes Backup). `setup` прави нощната задача и веднага първото копие.
+
+Последното пускане: Script Properties → `LAST_RUN`. При грешка Google праща имейл. Спиране: script.google.com → Triggers → изтрий задачата и изтрий service token-а.
+След промяна на `scripts/drive-backup.gs` постави новия текст в script.google.com и пусни `setup` — там не се обновява сам.
+
+**Проба на възстановяването (без wrangler, 1 минута):** свали от Drive последния `racknotes-*.json` и папката `photos`, после:
+
+```bash
+node scripts/backup-restore.mjs --check ~/Downloads/racknotes-ГГГГ-ММ-ДД.json ~/Downloads/photos
+```
+
+Скриптът зарежда копието в празна база в паметта (същата схема) и показва записите по вид и снимките; всяка снимка се проверява по SHA-256.
+Запиши резултата в `decisions/` (дата, брой записи, брой снимки). Свалените файлове изтрий след това.
+
+**Връщане от Drive** (при реален инцидент): `node scripts/backup-restore.mjs --sql <копие.json> <папка photos> <изходна папка>`
+прави `records.sql` и `photos.sql` за `npx wrangler d1 execute ... --file=` — първо в празна локална база (по-долу), после решение.
+
 **Ръчно копие извън Cloudflare** — веднъж седмично и преди всяка промяна на схемата:
 
 ```bash
