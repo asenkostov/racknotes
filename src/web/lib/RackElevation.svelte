@@ -72,7 +72,7 @@
   {#if label}<div class="elev-label">{label}</div>{/if}
   <div class="elev-body">
     <div class="elev-units" aria-hidden="true">
-      {#each units as u}<span style="height: {uPx}px; line-height: {uPx}px">{u}</span>{/each}
+      {#each units as u}<span data-u={u} style="height: {uPx}px; line-height: {uPx}px">{u}</span>{/each}
     </div>
     <div class="elev-rack" style="height: {rack.uHeight * uPx}px; background-size: 100% {uPx}px">
       {#each segs as s (s.kind + s.top + (s.kind === 'device' ? s.id : ''))}

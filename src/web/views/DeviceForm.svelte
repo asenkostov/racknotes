@@ -5,7 +5,7 @@
   import { namesDiffer, norm, ref, type CatalogType } from '../../core/catalog.ts';
   import { catalog, imgUrl, loadCatalog } from '../lib/catalog.svelte.ts';
   import { STATE_LABELS, STATE_SYMBOLS, diff, nextPending, verifyState } from '../../core/verify.ts';
-  import { fittingPositions, placementError, uLabel } from '../../core/rack.ts';
+  import { fittingPositions, placementError, rackPath, uLabel } from '../../core/rack.ts';
   import { db, deleteDevice, discardPhotos, save, saveMany } from '../lib/db.ts';
   import { live } from '../lib/live.svelte.ts';
   import { go } from '../lib/router.svelte.ts';
@@ -178,7 +178,7 @@
     if (next) go('/d/' + next.id);
     else {
       toast('Всичко в шкафа е проверено.');
-      go('/r/' + d.rackId);
+      go(rackPath(d, others));
     }
   }
 
@@ -222,7 +222,7 @@
       return goNext(d);
     }
     toast(isNew ? 'Устройството е добавено.' : 'Промените са запазени.');
-    go('/r/' + d.rackId);
+    go(rackPath(d, others));
   }
 
   async function confirmChildren() {

@@ -91,6 +91,12 @@ export function fittingPositions(
   return out;
 }
 
+/** Rack screen opened at the U of a device (or of the tray it sits on); without a U it opens from the top. */
+export function rackPath(d: { rackId: string; parentId?: string; position: number }, others: { id: string; position: number }[] = []): string {
+  const at = d.parentId ? (others.find(o => o.id === d.parentId)?.position ?? 0) : d.position;
+  return `/r/${d.rackId}${at > 0 ? `?at=${at}` : ''}`;
+}
+
 export const uLabel = (top: number, bottom: number) => (top === bottom ? `U${top}` : `U${top}–${bottom}`);
 
 /**

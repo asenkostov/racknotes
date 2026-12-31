@@ -1,11 +1,11 @@
-// Minimal hash router: #/ , #/s/<surveyId> , #/r/<rackId> , #/d/<deviceId>|new?rack=&pos=
+// Minimal hash router: #/ , #/s/<surveyId> , #/r/<rackId>[?at=<U>] , #/d/<deviceId>|new?rack=&pos=
 export type Route =
   | { name: 'home' }
   | { name: 'settings' }
   | { name: 'import' }
   | { name: 'survey'; id: string }
   | { name: 'export'; id: string }
-  | { name: 'rack'; id: string }
+  | { name: 'rack'; id: string; params: URLSearchParams }
   | { name: 'room'; id: string }
   | { name: 'plan'; id: string }
   | { name: 'room3d'; id: string }
@@ -18,7 +18,7 @@ function parse(hash: string): Route {
   const params = new URLSearchParams(qs);
   if (parts[0] === 's' && parts[1] && parts[2] === 'export') return { name: 'export', id: parts[1] };
   if (parts[0] === 's' && parts[1]) return { name: 'survey', id: parts[1] };
-  if (parts[0] === 'r' && parts[1]) return { name: 'rack', id: parts[1] };
+  if (parts[0] === 'r' && parts[1]) return { name: 'rack', id: parts[1], params };
   if (parts[0] === 'floor' && parts[1]) return { name: 'floor', id: parts[1] };
   if (parts[0] === 'room' && parts[1] && parts[2] === '3d') return { name: 'room3d', id: parts[1] };
   if (parts[0] === 'room' && parts[1] && parts[2] === 'plan') return { name: 'plan', id: parts[1] };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { elevation, fittingPositions, placementError, usedUnits, type Placed, nearestFit, tappedU } from '../src/core/rack.ts';
+import { elevation, fittingPositions, placementError, usedUnits, type Placed, nearestFit, rackPath, tappedU } from '../src/core/rack.ts';
 
 const dev = (id: string, position: number, uHeight: number, face: 'front' | 'rear' = 'front', fullDepth?: boolean): Placed =>
   ({ id, position, uHeight, face, fullDepth });
@@ -103,5 +103,18 @@ describe('two devices on one U', () => {
     const d = [dev('big', 9, 3, 'front', false), dev('small', 10, 1, 'front', false), dev('rear', 10, 1, 'rear', false)];
     expect(elevation(12, d, 'front').filter(s => s.kind === 'device' && s.clash).map(s => s.kind === 'device' && s.id).sort()).toEqual(['big', 'small']);
     expect(elevation(12, d, 'rear').filter(s => s.kind === 'device').map(s => s.kind === 'device' && [s.id, s.clash ?? false])).toEqual([['rear', false]]);
+  });
+});
+
+describe('back to the rack after saving a device', () => {
+  it('opens at the U of the device', () => {
+    expect(rackPath({ rackId: 'r1', position: 7 })).toBe('/r/r1?at=7');
+  });
+  it('opens at the tray for a device on a tray', () => {
+    expect(rackPath({ rackId: 'r1', parentId: 'tray', position: 0 }, [{ id: 'tray', position: 12 }])).toBe('/r/r1?at=12');
+  });
+  it('opens from the top when there is no U', () => {
+    expect(rackPath({ rackId: 'r1', position: 0 })).toBe('/r/r1');
+    expect(rackPath({ rackId: 'r1', parentId: 'gone', position: 0 })).toBe('/r/r1');
   });
 });

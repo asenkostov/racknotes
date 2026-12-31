@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import type { Device, Face } from '../../core/model.ts';
   import { meta, now } from '../../core/model.ts';
   import { nearestFit, placementError, uLabel, usedUnits } from '../../core/rack.ts';
@@ -16,7 +17,7 @@
   import { loadCatalog } from '../lib/catalog.svelte.ts';
   import { STATE_LABELS, STATE_SYMBOLS, nextPending, summary, verifyState } from '../../core/verify.ts';
 
-  let { id }: { id: string } = $props();
+  let { id, at = 0 }: { id: string; at?: number } = $props();
 
   const data = live(
     () => id,
@@ -33,6 +34,14 @@
       return { rack, room, devices, rooms, survey, all };
     }
   );
+
+  // Back from a device: show the U it is on, not the top of the rack. Once, so later changes do not move the page.
+  let scrolled = false;
+  $effect(() => {
+    if (scrolled || !at || !data.value) return;
+    scrolled = true;
+    tick().then(() => document.querySelector(`[data-u="${at}"]`)?.scrollIntoView({ block: 'center' }));
+  });
 
   let face = $state<Face>('front');
   // Show device photos from the type library, or plain role colours. Remembered per browser.
