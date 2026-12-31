@@ -34,7 +34,7 @@
   {:else if router.route.name === 'room'}
     {#key router.route.id}<RoomView id={router.route.id} />{/key}
   {:else if router.route.name === 'rack'}
-    {#key router.route.id}<RackView id={router.route.id} />{/key}
+    {#key router.route.id}<RackView id={router.route.id} at={Number(router.route.params?.get('at')) || 0} />{/key}
   {:else if router.route.name === 'device'}
     {#key router.route.id + router.route.params.toString()}<DeviceForm id={router.route.id} params={router.route.params} />{/key}
   {:else if router.route.name === 'settings'}
