@@ -1,6 +1,7 @@
 <script lang="ts">
   import { strToU8, zipSync } from 'fflate';
   import { buildExport, csv, readme, type CsvFile, type Known } from '../../core/export.ts';
+  import { deviceLabels, rackLabels } from '../../core/stickers.ts';
   import { classify, type NetboxFile } from '../../core/netbox.ts';
   import { db, save } from '../lib/db.ts';
   import { live } from '../lib/live.svelte.ts';
@@ -57,6 +58,16 @@
   }
   function downloadOne(f: CsvFile) {
     downloadBlob(new Blob([csv(f)], { type: 'text/csv;charset=utf-8' }), f.name);
+  }
+
+  /** Labels for P-touch Editor. No client or site in the file name, as for the ZIP. */
+  function downloadLabels(kind: 'racks' | 'devices') {
+    const v = data.value;
+    if (!v) return;
+    const { racks, rooms, devices } = $state.snapshot(v);
+    const sheet = kind === 'racks' ? rackLabels(racks, rooms, location.origin) : deviceLabels(racks, devices, location.origin);
+    // With a BOM, unlike the NetBox files: Windows programs need it to read the Cyrillic text as UTF-8.
+    downloadBlob(new Blob(['\uFEFF' + csv(sheet)], { type: 'text/csv;charset=utf-8' }), `racknotes-labels-${kind}-${new Date().toISOString().slice(0, 10)}.csv`);
   }
 
   let fileInput: HTMLInputElement | undefined = $state();
@@ -149,6 +160,17 @@
       <div class="card">
         <p class="muted" style="margin: 0; font-size: 14px">В NetBox не се трият автоматично. Файлът „12-…offline“ ги маркира със статус offline, ако решиш да го внесеш.</p>
         {#each result.missing as d (d.id)}<span class="mono" style="font-size: 14px">✗ {d.name || d.model}</span>{/each}
+      </div>
+    {/if}
+
+    {#if data.value.racks.length}
+      <div class="card">
+        <h3 style="font-size: 15px">Етикети (CSV)</h3>
+        <p class="muted" style="margin: 0; font-size: 14px">За P-touch Editor: свържи файла като база данни и сложи колоната „qr“ като QR код. Сканираният код отваря шкафа.</p>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap">
+          <button class="btn small" onclick={() => downloadLabels('racks')}>Шкафове ({data.value.racks.length})</button>
+          {#if data.value.devices.length}<button class="btn small" onclick={() => downloadLabels('devices')}>Устройства</button>{/if}
+        </div>
       </div>
     {/if}
 
