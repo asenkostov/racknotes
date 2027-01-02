@@ -9,6 +9,8 @@ export default defineConfig({
   plugins: [
     svelte(),
     VitePWA({
+      // The public demo (GitHub Pages) is a plain page: nothing to install, no cached copy left behind.
+      disable: process.env.VITE_DEMO === '1',
       // The app asks before switching to a new version (src/web/lib/pwa.svelte.ts),
       // so an update never reloads a half-filled form.
       registerType: 'prompt',

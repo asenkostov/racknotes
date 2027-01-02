@@ -9,6 +9,7 @@
   import Icon from '../lib/Icon.svelte';
   import Sheet from '../lib/Sheet.svelte';
   import Status from '../lib/Status.svelte';
+  import { DEMO, DEMO_URL } from '../lib/demo.ts';
 
   const surveys = live(
     () => 0,
@@ -71,7 +72,7 @@
 
   <div class="section-title">Огледи</div>
   {#if surveys.loaded && !surveys.value?.length}
-    <div class="empty">Още няма огледи. Започни с „Нов оглед“.</div>
+    <div class="empty">Още няма огледи. Започни с „Нов оглед“{#if !DEMO} или <a href={DEMO_URL}>разгледай примерен</a>{/if}.</div>
   {/if}
   {#each surveys.value ?? [] as row (row.s.id)}
     <a class="card" href={'#/s/' + row.s.id}>

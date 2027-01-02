@@ -3,6 +3,7 @@ import type { Cable, Device, Floor, Photo, Rack, Room, Survey } from '../../core
 import { now } from '../../core/model.ts';
 import type { ServerRecord, SyncTable } from '../../core/sync.ts';
 import { SYNC_TABLES } from '../../core/sync.ts';
+import { DEMO } from './demo.ts';
 
 /** A local change waiting to be sent to the server. */
 export interface OutboxEntry {
@@ -71,7 +72,8 @@ export class RackDb extends Dexie {
   }
 }
 
-export const db = new RackDb();
+/** The demo has its own database: invented records never mix with surveys of clients. */
+export const db = new RackDb(DEMO ? 'racknotes-demo' : 'racknotes');
 
 let stamp = 0;
 const nextStamp = () => (stamp = Math.max(stamp + 1, Date.now()));
@@ -85,6 +87,7 @@ export const onLocalChange = (fn: () => void) => {
 const notify = () => listeners.forEach(fn => fn());
 
 async function enqueue(table: SyncTable, id: string, deleted: boolean, version: number | undefined) {
+  if (DEMO) return; // nothing leaves the demo
   const existing = await db.outbox.get([table, id]);
   await db.outbox.put({ table, id, deleted, baseVersion: existing?.baseVersion ?? version ?? 0, queuedAt: nextStamp(), ...(existing?.restore && !deleted ? { restore: true } : {}) });
 }

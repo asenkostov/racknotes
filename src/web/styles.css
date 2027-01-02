@@ -134,3 +134,7 @@ dialog.viewer .caption { background: #13232B; color: #fff; font-weight: 600; fon
 .vtag.v-changed { color: #1d4ed8; border-color: #1d4ed8; }
 .vtag.v-missing { color: #b91c1c; border-color: #b91c1c; }
 .vtag.v-new { color: #7c3aed; border-color: #7c3aed; }
+
+.demo-bar { background: var(--accent-soft); color: var(--accent-ink); font-size: 14px; padding: 6px 16px; padding-top: calc(6px + env(safe-area-inset-top)); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px 16px; }
+.demo-bar .acts { display: flex; gap: 4px; }
+.demo-bar button, .demo-bar a { min-height: 44px; display: inline-flex; align-items: center; padding: 0 8px; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
