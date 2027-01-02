@@ -1,14 +1,17 @@
 <script lang="ts">
-  import type { OwnerKind, Photo } from '../../core/model.ts';
+  import type { Device, OwnerKind, Photo } from '../../core/model.ts';
   import { meta } from '../../core/model.ts';
   import { db, deletePhoto, save } from './db.ts';
   import { fetchPhotoBlob, sha256Hex } from './sync.svelte.ts';
   import { live } from './live.svelte.ts';
-  import { compressPhoto } from './photo.ts';
+  import { compressPhoto, withCaption } from './photo.ts';
+  import { captionFile } from '../../core/caption.ts';
+  import { photoCaption } from './caption.ts';
+  import { downloadBlob } from './backup.ts';
   import { toast } from './ui.svelte.ts';
   import Icon from './Icon.svelte';
 
-  let { surveyId, ownerKind, ownerId }: { surveyId: string; ownerKind: OwnerKind; ownerId: string } = $props();
+  let { surveyId, ownerKind, ownerId, draft }: { surveyId: string; ownerKind: OwnerKind; ownerId: string; /** The device form, for the caption of a device not saved yet. */ draft?: Device } = $props();
 
   const photos = live(
     () => [ownerKind, ownerId] as const,
@@ -52,9 +55,45 @@
     }
   }
 
-  function show(p: Photo) {
+  let parts = $state<string[]>([]);
+  /** The captioned copy, made as soon as the photo is opened: iOS allows sharing only right after the tap. */
+  let copy: Promise<File | null> = Promise.resolve(null);
+  let sharing = $state(false);
+
+  async function show(p: Photo) {
     current = p;
+    parts = [];
     viewer.showModal();
+    const draftNow = draft && $state.snapshot(draft);
+    const text = photoCaption(p, draftNow as Device | undefined);
+    copy = text.then(async t => {
+      const blob = p.blob ?? (await db.photos.get(p.id))?.blob;
+      return blob ? new File([await withCaption(blob, t)], captionFile(t), { type: 'image/jpeg' }) : null;
+    });
+    copy.catch(() => {}); // reported when the person taps „Сподели“
+    const t = await text;
+    if (current?.id === p.id) parts = t;
+  }
+
+  async function share() {
+    sharing = true;
+    try {
+      const file = await copy;
+      if (!file) return toast('Снимката още не е изтеглена на това устройство.');
+      if (navigator.canShare?.({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file] });
+          return;
+        } catch (e) {
+          if ((e as Error).name === 'AbortError') return; // closed the share sheet
+        }
+      }
+      downloadBlob(file, file.name);
+    } catch (e) {
+      toast((e as Error).message || 'Снимката не можа да се сподели.');
+    } finally {
+      sharing = false;
+    }
   }
 
   async function remove() {
@@ -79,7 +118,9 @@
 <dialog class="viewer" bind:this={viewer} onclose={() => (current = null)}>
   {#if current}
     <img src={urls[current.id]} alt="Снимка" />
-    <div style="display: flex; gap: 8px; padding: 8px; background: #13232B">
+    {#if parts.length}<div class="caption">{parts.join(' · ')}</div>{/if}
+    <div style="display: flex; gap: 8px; padding: 8px; background: #13232B; flex-wrap: wrap">
+      <button class="btn small primary" type="button" onclick={share} disabled={sharing}>{sharing ? '…' : 'Сподели'}</button>
       <button class="btn small danger" type="button" onclick={remove} style="background: #fff">Изтрий</button>
       <button class="btn small" type="button" onclick={() => viewer.close()}>Затвори</button>
     </div>

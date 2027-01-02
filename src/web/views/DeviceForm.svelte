@@ -449,7 +449,7 @@
 
       <div class="field">
         <span style="font-size: 13px; font-weight: 600; color: var(--muted)">Снимки (етикет, лице, гръб)</span>
-        <Photos surveyId={form.surveyId} ownerKind="device" ownerId={form.id} />
+        <Photos surveyId={form.surveyId} ownerKind="device" ownerId={form.id} draft={form} />
       </div>
 
       {#if related.value?.parent}
