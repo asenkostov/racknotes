@@ -1,9 +1,10 @@
 // Small shared UI state: toast, online flag, surveyor name.
+import { DEMO } from './demo.ts';
 
 export const ui = $state({
   toast: '',
   online: navigator.onLine,
-  author: localStorage.getItem('racknotes.author') ?? ''
+  author: DEMO ? 'Демо Техник' : (localStorage.getItem('racknotes.author') ?? '')
 });
 
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -15,7 +16,7 @@ export function toast(message: string) {
 
 export function setAuthor(name: string) {
   ui.author = name.trim();
-  localStorage.setItem('racknotes.author', ui.author);
+  if (!DEMO) localStorage.setItem('racknotes.author', ui.author);
 }
 
 addEventListener('online', () => (ui.online = true));
@@ -23,6 +24,7 @@ addEventListener('offline', () => (ui.online = false));
 
 /** Behind Cloudflare Access the API knows who is signed in; use it as the default surveyor. */
 export async function loadIdentity() {
+  if (DEMO) return;
   try {
     const r = await fetch('/api/me', { cache: 'no-store' });
     if (!r.ok) return;

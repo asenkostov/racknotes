@@ -2,13 +2,14 @@
 // The file is precached by the service worker, so it also works offline.
 import { Catalog, imageUrl, ref, type CatalogFile } from '../../core/catalog.ts';
 import type { Device } from '../../core/model.ts';
+import { BASE } from './demo.ts';
 
 export const catalog = $state<{ cat: Catalog | null; error: string }>({ cat: null, error: '' });
 let pending: Promise<Catalog | null> | null = null;
 
 export function loadCatalog(): Promise<Catalog | null> {
   if (catalog.cat) return Promise.resolve(catalog.cat);
-  pending ??= fetch('/catalog/devicetypes.json')
+  pending ??= fetch(`${BASE}catalog/devicetypes.json`)
     .then(r => (r.ok ? (r.json() as Promise<CatalogFile>) : Promise.reject(new Error(String(r.status)))))
     .then((f: CatalogFile) => (catalog.cat = new Catalog(f)))
     .catch(e => {

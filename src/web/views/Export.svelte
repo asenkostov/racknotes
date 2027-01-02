@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { BASE } from '../lib/demo.ts';
   import { strToU8, zipSync } from 'fflate';
   import { buildExport, csv, readme, type CsvFile, type Known } from '../../core/export.ts';
   import { deviceLabels, rackLabels } from '../../core/stickers.ts';
@@ -65,7 +66,8 @@
     const v = data.value;
     if (!v) return;
     const { racks, rooms, devices } = $state.snapshot(v);
-    const sheet = kind === 'racks' ? rackLabels(racks, rooms, location.origin) : deviceLabels(racks, devices, location.origin);
+    const origin = location.origin + BASE;
+    const sheet = kind === 'racks' ? rackLabels(racks, rooms, origin) : deviceLabels(racks, devices, origin);
     // With a BOM, unlike the NetBox files: Windows programs need it to read the Cyrillic text as UTF-8.
     downloadBlob(new Blob(['\uFEFF' + csv(sheet)], { type: 'text/csv;charset=utf-8' }), `racknotes-labels-${kind}-${new Date().toISOString().slice(0, 10)}.csv`);
   }

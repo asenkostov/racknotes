@@ -3,6 +3,7 @@ import type { Change, SyncRequest, SyncResponse, SyncTable } from '../core/sync.
 import { MAX_CHANGES_PER_REQUEST, MAX_PHOTO_BYTES, validateChange } from '../core/sync.ts';
 import { backupPhotoList, backupRecords, getBlob, putBlob, sha256Hex, sync } from './store.ts';
 import { peek, verifyAccess, verifyAccessClaims } from './access.ts';
+import { errorText, logEvent } from './log.ts';
 
 // Cloudflare Worker. Static files come from the ASSETS binding (dist/);
 // only /api/* reaches this code (see run_worker_first in wrangler.jsonc).
@@ -30,17 +31,20 @@ app.use('*', async (c, next) => {
   c.header('X-Content-Type-Options', 'nosniff');
 });
 
+type Req = { method: string; path: string; header(n: string): string | undefined };
+const hasToken = (req: Req) => ({ token: req.header('Cf-Access-Jwt-Assertion') ? 'rejected' : 'missing' });
+
 /**
  * Who is calling. With Access enabled on the Worker, Cloudflare authenticates
  * every request before it reaches this code and exposes the identity on
  * ctx.access. The header is set by Access for hostname-based applications.
  */
-async function identify(c: { executionCtx: unknown; req: { header(n: string): string | undefined }; env: Env }) {
+async function identify(c: { executionCtx: unknown; req: Req; env: Env }) {
   if (c.env.ACCESS_TEAM && c.env.ACCESS_AUD) {
     // Strict mode: the identity is whatever the signed Access token says, nothing else.
     const cfg = { team: c.env.ACCESS_TEAM.replace(/\/$/, ''), aud: c.env.ACCESS_AUD.split(',').map(a => a.trim()).filter(Boolean) };
     const email = await verifyAccess(c.req.header('Cf-Access-Jwt-Assertion'), cfg).catch(e => {
-      console.error('access verify', e);
+      logEvent('access_error', c.req, { error: errorText(e) });
       return null;
     });
     return email ? { email, source: 'jwt' as const } : null;
@@ -71,19 +75,25 @@ app.get('/me', async c => {
 // ---- Nightly copy to Google Drive (scripts/drive-backup.gs, docs/DEPLOY.md) -------------------------
 // Read-only, and only for the one Access service token named in BACKUP_CLIENT_ID — never for a person's
 // session, and the service token gets nothing else (the routes below need an email).
-async function backupCaller(c: { req: { header(n: string): string | undefined }; env: Env }) {
+async function backupCaller(c: { req: Req; env: Env }) {
   const id = c.env.BACKUP_CLIENT_ID?.trim();
   if (!id) return false;
   if (c.env.ACCESS_TEAM && c.env.ACCESS_AUD) {
     const cfg = { team: c.env.ACCESS_TEAM.replace(/\/$/, ''), aud: c.env.ACCESS_AUD.split(',').map(a => a.trim()).filter(Boolean) };
-    const claims = await verifyAccessClaims(c.req.header('Cf-Access-Jwt-Assertion'), cfg).catch(() => null);
+    const claims = await verifyAccessClaims(c.req.header('Cf-Access-Jwt-Assertion'), cfg).catch(e => {
+      logEvent('access_error', c.req, { error: errorText(e) });
+      return null;
+    });
     return !!claims && !claims.email && claims.common_name === id;
   }
   // Local development (no Access): same rule as DEV_USER.
   return !!c.env.DEV_USER;
 }
 app.use('/backup/*', async (c, next) => {
-  if (!(await backupCaller(c))) return c.json({ error: 'Само за нощното копие.' }, 403);
+  if (!(await backupCaller(c))) {
+    logEvent('backup_denied', c.req, hasToken(c.req));
+    return c.json({ error: 'Само за нощното копие.' }, 403);
+  }
   await next();
 });
 app.get('/backup/records', async c => c.json(await backupRecords(c.env.DB)));
@@ -101,13 +111,19 @@ app.use('*', async (c, next) => {
   // Access, which shows its login page and comes back here; then we return to the app.
   if (c.req.path === '/api/login' && c.req.method === 'GET') {
     const who = await identify(c);
-    if (!who) return c.text('Нужен е вход през Cloudflare Access.', 401);
+    if (!who) {
+      logEvent('access_denied', c.req, hasToken(c.req));
+      return c.text('Нужен е вход през Cloudflare Access.', 401);
+    }
     const to = c.req.query('to') ?? '';
     // Only a route inside the app (#/...), never another site.
     return c.redirect(/^#\/[\w\-/?=&.%]*$/.test(to) ? '/' + to : '/', 302);
   }
   const who = await identify(c);
-  if (!who) return c.json({ error: 'Нужен е вход.' }, 401);
+  if (!who) {
+    logEvent('access_denied', c.req, hasToken(c.req));
+    return c.json({ error: 'Нужен е вход.' }, 401);
+  }
   c.set('user', who.email);
   await next();
 });
@@ -165,7 +181,7 @@ app.get('/blobs/:hash{[0-9a-f]{64}}', async c => {
 
 app.notFound(c => c.json({ error: 'Непознат API адрес.' }, 404));
 app.onError((err, c) => {
-  console.error(err);
+  logEvent('http_5xx', c.req, { error: errorText(err) });
   return c.json({ error: 'Грешка в сървъра.' }, 500);
 });
 

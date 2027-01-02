@@ -1,6 +1,6 @@
 {
   "name": "racknotes",
-  "version": "0.20.2",
+  "version": "0.21.0",
   "private": true,
   "description": "Offline field survey of client racks and equipment, exported to NetBox",
   "license": "GPL-3.0-or-later",
@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:demo": "VITE_DEMO=1 vite build --base=/racknotes/ --outDir dist-demo",
     "preview": "wrangler dev",
     "deploy": "vite build && wrangler deploy",
     "check": "svelte-check --tsconfig ./tsconfig.json",

@@ -2,6 +2,7 @@ import type { Change, ServerRecord, SyncResponse, SyncTable } from '../../core/s
 import { MAX_CHANGES_PER_REQUEST, stripLocal } from '../../core/sync.ts';
 import type { Photo } from '../../core/model.ts';
 import { db, onLocalChange, type OutboxEntry } from './db.ts';
+import { DEMO } from './demo.ts';
 
 // Sync engine: push the outbox, pull everything newer than our cursor.
 // Runs after local edits (debounced), when the device comes online, every
@@ -21,6 +22,7 @@ class AuthNeeded extends Error {}
 class Unavailable extends Error {}
 
 async function api(path: string, init?: RequestInit) {
+  if (DEMO) throw new Unavailable(); // the demo never talks to the server
   // redirect: 'manual' — an expired Cloudflare Access session answers with a
   // redirect to the login page instead of JSON.
   const res = await fetch('/api' + path, { ...init, redirect: 'manual', credentials: 'same-origin' });
@@ -183,6 +185,10 @@ export function syncNow(): Promise<void> {
 }
 
 async function runOnce() {
+  if (DEMO) {
+    sync.state = 'unavailable';
+    return;
+  }
   if (!navigator.onLine) {
     sync.state = 'offline';
     await refreshCounts();
@@ -263,6 +269,10 @@ export async function fetchPhotoBlob(p: Photo) {
 }
 
 export function startSync() {
+  if (DEMO) {
+    sync.state = 'unavailable';
+    return;
+  }
   onLocalChange(() => requestSync());
   addEventListener('online', () => syncNow());
   addEventListener('offline', () => (sync.state = 'offline'));

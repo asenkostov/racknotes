@@ -110,3 +110,26 @@ npx wrangler d1 time-travel info racknotes                                      
 `time-travel restore` върху продукцията се пуска само при реален инцидент и след ръчно копие.
 
 **Връщане на кода:** `npx wrangler deployments list` и `npx wrangler rollback <version-id>`. Схемата на базата се създава от самия Worker (`CREATE TABLE IF NOT EXISTS`), затова отделни миграции няма; промяна на схема изисква ръчно копие преди нея.
+
+## Наблюдение
+
+Worker-ът пише в Cloudflare Workers Logs само когато нещо не е наред (`src/worker/log.ts`). Логовете се пазят 7 дни и се четат
+от седмичния преглед. Полето `event` е едно от:
+
+| `event` | Значи | Какво се прави |
+|---|---|---|
+| `http_5xx` | необработена грешка в Worker-а | бъг: виж `path` и `error` |
+| `access_error` | подписът на входа не можа да се провери (напр. ключовете на Access не се заредиха) | ако се повтаря — провери `ACCESS_TEAM` |
+| `access_denied` | заявка без валиден вход е стигнала до API (`token`: `missing` / `rejected`) | провери дали Access покрива целия адрес и `ACCESS_AUD` |
+| `backup_denied` | нощното копие е отказано | изтекъл service token или сменен `BACKUP_CLIENT_ID` |
+
+Ръчно: Cloudflare → Workers & Pages → `racknotes` → **Logs**, филтър `event = http_5xx`. Гледай и **общия брой заявки**: нула грешки
+при 2 заявки на ден (само нощното копие) значи, че никой не ползва приложението, не че всичко работи.
+
+Какво не се вижда тук: грешки само в телефона (напр. неуспешна синхронизация без връзка) — те са в Настройки → Синхронизация.
+
+## Публично демо (GitHub Pages)
+
+`.github/workflows/demo.yml` качва демото на `https://asenkostov.github.io/racknotes/` при всяко сливане в `main`. Само статични файлове и измислени данни,
+без Worker, база и ключове. **Включва се веднъж:** GitHub → repo → Settings → Pages → Source: **GitHub Actions**, после Actions → **Demo** → Run workflow.
+Докато не е включено, workflow-ът завършва без да качва нищо. Спиране: Settings → Pages → Unpublish site.

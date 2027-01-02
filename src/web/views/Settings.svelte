@@ -7,6 +7,7 @@
   import { keepMine, sync, syncNow, takeServer } from '../lib/sync.svelte.ts';
   import { setAuthor, toast, ui } from '../lib/ui.svelte.ts';
   import Icon from '../lib/Icon.svelte';
+  import { DEMO, DEMO_URL } from '../lib/demo.ts';
 
   let author = $state(ui.author);
   let usage = $state('');
@@ -75,6 +76,7 @@
    * Changes not yet sent to the server would be lost, so that is asked separately.
    */
   async function wipeDevice() {
+    if (DEMO) return; // would also delete the real surveys on this device
     if (!confirm('Всички огледи, снимки и чертежи ще бъдат изтрити от ТОВА устройство и ще излезеш от профила. На сървъра нищо не се трие. Продължаваш ли?')) return;
     if (sync.pending && !confirm(`${sync.pending} промени още НЕ са изпратени и ще се загубят. Изтегли архив или синхронизирай първо. Все пак да изтрия ли?`)) return;
     try {
@@ -98,7 +100,7 @@
       offline: 'Няма връзка — промените чакат на устройството.',
       auth: 'Сесията за вход е изтекла. Презареди страницата и влез отново.',
       error: 'Грешка: ' + sync.error,
-      unavailable: 'Сървърът не е наличен (локален режим).'
+      unavailable: DEMO ? 'Демо: данните са само в този браузър.' : 'Сървърът не е наличен (локален режим).'
     }[sync.state]
   );
 </script>
@@ -116,7 +118,7 @@
     <p class="muted" style="margin: 0">{stateText}</p>
     <p class="muted" style="margin: 0">{sync.pending} промени чакат изпращане{sync.conflicts ? ` · ${sync.conflicts} конфликта` : ''}.</p>
     {#if sync.state === 'error' && sync.error}<p class="error" style="margin: 0">{sync.error}</p>{/if}
-    <button class="btn small dark" style="align-self: flex-start" onclick={() => syncNow()} disabled={sync.state === 'syncing'}>Синхронизирай сега</button>
+    <button class="btn small dark" style="align-self: flex-start" onclick={() => syncNow()} disabled={DEMO || sync.state === 'syncing'}>Синхронизирай сега</button>
   </div>
 
   {#if conflicts.value?.length}
@@ -159,11 +161,19 @@
     {#if usage}<p class="muted" style="margin: 0">{usage}</p>{/if}
   </div>
 
+  {#if !DEMO}
+  <div class="card">
+    <h2 style="font-size: 16px">Примерен оглед</h2>
+    <p class="muted" style="margin: 0">Измислен обект с два шкафа, за проба и обучение. Отделен е от истинските огледи и не се синхронизира.</p>
+    <a class="btn small" style="align-self: flex-start" href={DEMO_URL}>Отвори демото</a>
+  </div>
+
   <div class="card">
     <h2 style="font-size: 16px">Това устройство</h2>
     <p class="muted" style="margin: 0">Преди да дадеш телефона на друг, при напускане или ако си го изгубил и го намериш: изтрива всички данни на клиенти от това устройство и те изписва. Данните на сървъра остават.</p>
     <button class="btn small danger" style="align-self: flex-start" onclick={wipeDevice}>Изчисти това устройство</button>
   </div>
+  {/if}
 
   <div class="card">
     <h2 style="font-size: 16px">За приложението</h2>
