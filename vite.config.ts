@@ -2,6 +2,7 @@ import { defineConfig } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { VitePWA } from 'vite-plugin-pwa';
 
+import { NETWORK_ONLY_PAGES } from './pwa-routes.ts';
 import pkg from './package.json' with { type: 'json' };
 
 export default defineConfig({
@@ -37,7 +38,7 @@ export default defineConfig({
       },
       workbox: {
         navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/api\//],
+        navigateFallbackDenylist: NETWORK_ONLY_PAGES,
         globPatterns: ['**/*.{js,css,html,svg,png,woff2,json}'],
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
         // pdf.js is only needed to import a floor drawing; fetched on first use instead of at install.
